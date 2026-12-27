@@ -10,6 +10,8 @@ import 'data/repositories/settings_repository.dart';
 import 'data/repositories/savings_repository.dart';
 import 'data/repositories/history_repository.dart';
 import 'data/repositories/deletion_repository.dart';
+import 'data/repositories/backup_repository.dart';
+import 'core/notifications/notification_service.dart';
 import 'features/settings/theme_controller.dart';
 
 Future<void> main() async {
@@ -23,6 +25,10 @@ Future<void> main() async {
     final savings = SqliteSavingsRepository(db);
     final history = SqliteHistoryRepository(db);
     final deletion = SqliteDeletionRepository(db);
+    final backup = SqliteBackupRepository(db);
+    final notifications = NotificationService(settings);
+    await notifications.initialize();
+    await notifications.reschedule();
     await deletion.purgeExpired();
     final theme = themeModeFromName(await settings.read(themeModeKey));
     runApp(
@@ -35,6 +41,8 @@ Future<void> main() async {
           savingsRepositoryProvider.overrideWithValue(savings),
           historyRepositoryProvider.overrideWithValue(history),
           deletionRepositoryProvider.overrideWithValue(deletion),
+          backupRepositoryProvider.overrideWithValue(backup),
+          notificationServiceProvider.overrideWithValue(notifications),
           initialThemeModeProvider.overrideWithValue(theme),
         ],
         child: const FinTrackApp(),

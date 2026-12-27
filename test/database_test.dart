@@ -8,6 +8,7 @@ import 'package:fintrack/data/repositories/loan_repository.dart';
 import 'package:fintrack/data/repositories/savings_repository.dart';
 import 'package:fintrack/data/repositories/history_repository.dart';
 import 'package:fintrack/data/repositories/deletion_repository.dart';
+import 'package:fintrack/data/repositories/backup_repository.dart';
 import 'package:fintrack/data/repositories/settings_repository.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -501,5 +502,47 @@ void main() {
     expect(await db.query('categories', where: 'is_default = 0'), isEmpty);
     expect(await db.query('categories'), hasLength(18));
     expect((await db.query('app_settings')).single['value'], 'dark');
+  });
+
+  test('exports and restores a complete backup', () async {
+    await db.insert(
+      'transactions',
+      LedgerEntry(
+        type: EntryType.expense,
+        amount: 750,
+        date: DateTime(2026, 12, 27),
+        categoryId: 1,
+        notes: 'Backup test',
+      ).toMap(),
+    );
+    await db.insert('app_settings', {'key': 'theme_mode', 'value': 'dark'});
+
+    final backup = SqliteBackupRepository(db);
+    final data = await backup.exportData();
+    backup.validateData(data);
+
+    await db.delete('transactions');
+    await db.delete('app_settings');
+    await backup.restoreData(data);
+
+    final transaction = (await db.query('transactions')).single;
+    expect(transaction['amount'], 750);
+    expect(transaction['notes'], 'Backup test');
+    expect((await db.query('app_settings')).single['value'], 'dark');
+  });
+
+  test('rejects invalid backup identifiers and versions', () async {
+    final backup = SqliteBackupRepository(db);
+    final data = await backup.exportData();
+
+    backup.validateData(data);
+    expect(
+      () => backup.validateData({...data, 'app_identifier': 'other_app'}),
+      throwsFormatException,
+    );
+    expect(
+      () => backup.validateData({...data, 'format_version': 999}),
+      throwsFormatException,
+    );
   });
 }

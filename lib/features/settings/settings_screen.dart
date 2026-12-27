@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'theme_controller.dart';
 import 'deletion_screens.dart';
+import 'backup_screen.dart';
+import '../../core/notifications/notification_service.dart';
 
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
@@ -37,7 +39,18 @@ class SettingsScreen extends ConsumerWidget {
             },
           ),
         const Divider(),
+        const ListTile(title: Text('Notifications')),
+        const NotificationSettings(),
+        const Divider(),
         const ListTile(title: Text('Data')),
+        ListTile(
+          leading: const Icon(Icons.backup_outlined),
+          title: const Text('Backup and Restore'),
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => const BackupRestoreScreen()),
+          ),
+        ),
         ListTile(
           leading: const Icon(Icons.delete_outline),
           title: const Text('Recently Deleted'),
@@ -53,6 +66,85 @@ class SettingsScreen extends ConsumerWidget {
             context,
             MaterialPageRoute(builder: (_) => const ClearAllDataScreen()),
           ),
+        ),
+      ],
+    );
+  }
+}
+
+class NotificationSettings extends ConsumerStatefulWidget {
+  const NotificationSettings({super.key});
+
+  @override
+  ConsumerState<NotificationSettings> createState() =>
+      _NotificationSettingsState();
+}
+
+class _NotificationSettingsState extends ConsumerState<NotificationSettings> {
+  bool? _expenseEnabled;
+  bool? _monthlyEnabled;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final settings = ref.read(settingsRepositoryProvider);
+    final expense = await settings.read(expenseReminderKey);
+    final monthly = await settings.read(monthlySummaryKey);
+    if (!mounted) return;
+    setState(() {
+      _expenseEnabled = expense == 'true';
+      _monthlyEnabled = monthly == 'true';
+    });
+  }
+
+  Future<bool> _requestPermission() async {
+    final granted = await ref
+        .read(notificationServiceProvider)
+        .requestPermission();
+    if (!granted && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Notification permission denied')),
+      );
+    }
+    return granted;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_expenseEnabled == null || _monthlyEnabled == null) {
+      return const SizedBox(
+        height: 96,
+        child: Center(child: CircularProgressIndicator()),
+      );
+    }
+    final service = ref.read(notificationServiceProvider);
+    return Column(
+      children: [
+        SwitchListTile(
+          title: const Text('Expense reminder'),
+          subtitle: const Text('Daily at 9:00 PM'),
+          value: _expenseEnabled!,
+          onChanged: (value) async {
+            if (value && !await _requestPermission()) return;
+            await service.setExpenseReminder(value);
+            if (!mounted) return;
+            setState(() => _expenseEnabled = value);
+          },
+        ),
+        SwitchListTile(
+          title: const Text('Monthly summary'),
+          subtitle: const Text('Last day at 8:00 PM'),
+          value: _monthlyEnabled!,
+          onChanged: (value) async {
+            if (value && !await _requestPermission()) return;
+            await service.setMonthlySummary(value);
+            if (!mounted) return;
+            setState(() => _monthlyEnabled = value);
+          },
         ),
       ],
     );
