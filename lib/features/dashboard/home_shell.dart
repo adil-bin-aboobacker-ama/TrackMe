@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../shared/widgets/empty_state.dart';
 import '../loans/loan_screen.dart';
+import '../savings/savings_screen.dart';
 import '../../data/models/loan.dart';
 import '../settings/settings_screen.dart';
 
@@ -61,10 +62,10 @@ class _HomeShellState extends State<HomeShell> {
         AppSection.settings => const SettingsScreen(),
         AppSection.receivables => const LoanScreen(kind: LoanKind.receivable),
         AppSection.payables => const LoanScreen(kind: LoanKind.payable),
+        AppSection.savings => const SavingsScreen(),
         AppSection.home ||
         AppSection.expenses ||
         AppSection.income ||
-        AppSection.savings ||
         AppSection.history ||
         AppSection.reports => EmptyState(
           icon: _section.icon,
