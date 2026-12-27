@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../shared/widgets/empty_state.dart';
+import '../expenses/expense_screen.dart';
+import '../income/income_screen.dart';
 import '../settings/settings_screen.dart';
 
 enum AppSection {
@@ -43,8 +45,10 @@ class _HomeShellState extends State<HomeShell> {
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(28, 24, 16, 16),
-            child: Text('FinTrack',
-                style: Theme.of(context).textTheme.headlineSmall),
+            child: Text(
+              'FinTrack',
+              style: Theme.of(context).textTheme.headlineSmall,
+            ),
           ),
           for (final section in AppSection.values)
             NavigationDrawerDestination(
@@ -53,12 +57,20 @@ class _HomeShellState extends State<HomeShell> {
             ),
         ],
       ),
-      body: _section == AppSection.settings
-          ? const SettingsScreen()
-          : EmptyState(
-              icon: _section.icon,
-              message: '${_section.title} is not built yet.',
-            ),
+      body: switch (_section) {
+        AppSection.expenses => const ExpenseScreen(),
+        AppSection.income => const IncomeScreen(),
+        AppSection.settings => const SettingsScreen(),
+        AppSection.home ||
+        AppSection.receivables ||
+        AppSection.payables ||
+        AppSection.savings ||
+        AppSection.history ||
+        AppSection.reports => EmptyState(
+          icon: _section.icon,
+          message: '${_section.title} is not built yet.',
+        ),
+      },
     );
   }
 }

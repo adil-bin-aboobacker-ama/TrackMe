@@ -1,4 +1,8 @@
 import 'package:fintrack/app.dart';
+import 'package:fintrack/data/models/category.dart';
+import 'package:fintrack/data/models/ledger_entry.dart';
+import 'package:fintrack/data/repositories/category_repository.dart';
+import 'package:fintrack/data/repositories/ledger_repository.dart';
 import 'package:fintrack/data/repositories/settings_repository.dart';
 import 'package:fintrack/features/settings/theme_controller.dart';
 import 'package:flutter/material.dart';
@@ -15,13 +19,133 @@ class MemorySettings implements SettingsRepository {
   Future<void> write(String key, String value) async => values[key] = value;
 }
 
+class MemoryLedger implements LedgerRepository {
+  final List<LedgerEntry> entries = [];
+
+  @override
+  Future<int> add(LedgerEntry entry) async {
+    entries.add(entry.copyWith(id: entries.length + 1));
+    return entries.length;
+  }
+
+  @override
+  Future<void> update(LedgerEntry entry) async {
+    final index = entries.indexWhere((item) => item.id == entry.id);
+    if (index >= 0) entries[index] = entry;
+  }
+
+  @override
+  Future<List<LedgerEntry>> list({
+    EntryType? type,
+    bool includeDeleted = false,
+  }) async => entries
+      .where(
+        (entry) =>
+            (type == null || entry.type == type) &&
+            (includeDeleted || !entry.isDeleted),
+      )
+      .toList();
+
+  @override
+  Future<void> softDelete(int id) async {
+    final index = entries.indexWhere((item) => item.id == id);
+    if (index >= 0) {
+      entries[index] = entries[index].copyWith(
+        deletedAt: DateTime(2026, 12, 27),
+      );
+    }
+  }
+}
+
+class MemoryCategories implements CategoryRepository {
+  final List<Category> categories = [
+    const Category(
+      id: 1,
+      name: 'Food & Dining',
+      type: 'expense',
+      isDefault: true,
+      isArchived: false,
+    ),
+  ];
+  int nextId = 2;
+
+  @override
+  Future<void> archive(int id) async {
+    final index = categories.indexWhere((category) => category.id == id);
+    if (index >= 0) {
+      final old = categories[index];
+      categories[index] = Category(
+        id: old.id,
+        name: old.name,
+        type: old.type,
+        isDefault: old.isDefault,
+        isArchived: true,
+      );
+    }
+  }
+
+  @override
+  Future<int> create({required String name, required String type}) async {
+    final id = nextId++;
+    categories.add(
+      Category(
+        id: id,
+        name: name,
+        type: type,
+        isDefault: false,
+        isArchived: false,
+      ),
+    );
+    return id;
+  }
+
+  @override
+  Future<void> delete(int id, {int? reassignToId}) async {
+    categories.removeWhere((category) => category.id == id);
+  }
+
+  @override
+  Future<List<Category>> list({
+    String? type,
+    bool includeArchived = false,
+  }) async => categories
+      .where(
+        (category) =>
+            (type == null || category.type == type) &&
+            (includeArchived || !category.isArchived),
+      )
+      .toList();
+
+  @override
+  Future<void> rename(int id, String name) async {
+    final index = categories.indexWhere((category) => category.id == id);
+    if (index >= 0) {
+      final old = categories[index];
+      categories[index] = Category(
+        id: old.id,
+        name: name,
+        type: old.type,
+        isDefault: old.isDefault,
+        isArchived: old.isArchived,
+      );
+    }
+  }
+}
+
 void main() {
-  testWidgets('starts on Home and switches theme from the drawer',
-      (tester) async {
+  testWidgets('starts on Home and switches theme from the drawer', (
+    tester,
+  ) async {
     final settings = MemorySettings();
+    final ledger = MemoryLedger();
+    final categories = MemoryCategories();
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [settingsRepositoryProvider.overrideWithValue(settings)],
+        overrides: [
+          settingsRepositoryProvider.overrideWithValue(settings),
+          ledgerRepositoryProvider.overrideWithValue(ledger),
+          categoryRepositoryProvider.overrideWithValue(categories),
+        ],
         child: const FinTrackApp(),
       ),
     );
@@ -38,5 +162,35 @@ void main() {
     expect(settings.values[themeModeKey], 'dark');
     final app = tester.widget<MaterialApp>(find.byType(MaterialApp));
     expect(app.themeMode, ThemeMode.dark);
+  });
+
+  testWidgets('adds an expense from the drawer', (tester) async {
+    final ledger = MemoryLedger();
+    final categories = MemoryCategories();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          ledgerRepositoryProvider.overrideWithValue(ledger),
+          categoryRepositoryProvider.overrideWithValue(categories),
+        ],
+        child: const FinTrackApp(),
+      ),
+    );
+
+    await tester.tap(find.byTooltip('Open navigation menu'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Expenses'));
+    await tester.tap(find.text('Expenses'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Add Expenses'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField).first, '500');
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+
+    expect(ledger.entries, hasLength(1));
+    expect(ledger.entries.single.amount, 500);
+    expect(find.text('₹500'), findsOneWidget);
   });
 }

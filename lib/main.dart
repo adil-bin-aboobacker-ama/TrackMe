@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'app.dart';
 import 'core/database/app_database.dart';
+import 'data/repositories/category_repository.dart';
+import 'data/repositories/ledger_repository.dart';
 import 'data/repositories/settings_repository.dart';
 import 'features/settings/theme_controller.dart';
 
@@ -11,11 +13,15 @@ Future<void> main() async {
   try {
     final db = await AppDatabase.open();
     final settings = SqliteSettingsRepository(db);
+    final ledger = SqliteLedgerRepository(db);
+    final categories = SqliteCategoryRepository(db);
     final theme = themeModeFromName(await settings.read(themeModeKey));
     runApp(
       ProviderScope(
         overrides: [
           settingsRepositoryProvider.overrideWithValue(settings),
+          ledgerRepositoryProvider.overrideWithValue(ledger),
+          categoryRepositoryProvider.overrideWithValue(categories),
           initialThemeModeProvider.overrideWithValue(theme),
         ],
         child: const FinTrackApp(),
@@ -23,7 +29,8 @@ Future<void> main() async {
     );
   } catch (error, stack) {
     FlutterError.reportError(
-        FlutterErrorDetails(exception: error, stack: stack));
+      FlutterErrorDetails(exception: error, stack: stack),
+    );
     runApp(
       const MaterialApp(
         home: Scaffold(
