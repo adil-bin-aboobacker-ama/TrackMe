@@ -9,6 +9,7 @@ import 'data/repositories/ledger_repository.dart';
 import 'data/repositories/settings_repository.dart';
 import 'data/repositories/savings_repository.dart';
 import 'data/repositories/history_repository.dart';
+import 'data/repositories/deletion_repository.dart';
 import 'features/settings/theme_controller.dart';
 
 Future<void> main() async {
@@ -21,6 +22,8 @@ Future<void> main() async {
     final categories = SqliteCategoryRepository(db);
     final savings = SqliteSavingsRepository(db);
     final history = SqliteHistoryRepository(db);
+    final deletion = SqliteDeletionRepository(db);
+    await deletion.purgeExpired();
     final theme = themeModeFromName(await settings.read(themeModeKey));
     runApp(
       ProviderScope(
@@ -31,6 +34,7 @@ Future<void> main() async {
           categoryRepositoryProvider.overrideWithValue(categories),
           savingsRepositoryProvider.overrideWithValue(savings),
           historyRepositoryProvider.overrideWithValue(history),
+          deletionRepositoryProvider.overrideWithValue(deletion),
           initialThemeModeProvider.overrideWithValue(theme),
         ],
         child: const FinTrackApp(),
