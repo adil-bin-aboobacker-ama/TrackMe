@@ -7,6 +7,7 @@ import '../income/income_screen.dart';
 import '../loans/loan_screen.dart';
 import '../savings/savings_screen.dart';
 import '../settings/settings_screen.dart';
+import '../history/history_screen.dart';
 
 enum AppSection {
   home('Home', Icons.home_outlined),
@@ -67,9 +68,8 @@ class _HomeShellState extends State<HomeShell> {
         AppSection.payables => const LoanScreen(kind: LoanKind.payable),
         AppSection.settings => const SettingsScreen(),
         AppSection.savings => const SavingsScreen(),
-        AppSection.home ||
-        AppSection.history ||
-        AppSection.reports => EmptyState(
+        AppSection.history => const HistoryScreen(),
+        AppSection.home || AppSection.reports => EmptyState(
           icon: _section.icon,
           message: '${_section.title} is not built yet.',
         ),

@@ -7,6 +7,7 @@ import 'package:fintrack/data/repositories/category_repository.dart';
 import 'package:fintrack/data/repositories/ledger_repository.dart';
 import 'package:fintrack/data/repositories/loan_repository.dart';
 import 'package:fintrack/data/repositories/savings_repository.dart';
+import 'package:fintrack/data/repositories/history_repository.dart';
 import 'package:fintrack/data/repositories/settings_repository.dart';
 import 'package:fintrack/features/settings/theme_controller.dart';
 import 'package:flutter/material.dart';
@@ -281,6 +282,35 @@ class MemorySavings implements SavingsRepository {
   }
 }
 
+class MemoryHistory implements HistoryRepository {
+  final List<LedgerEntry> entries;
+
+  MemoryHistory(this.entries);
+
+  @override
+  Future<List<LedgerEntry>> list(HistoryFilter filter) async {
+    var result = entries.where((entry) => !entry.isDeleted).toList();
+    if (filter.search?.trim().isNotEmpty == true) {
+      final query = filter.search!.trim().toLowerCase();
+      result = result
+          .where(
+            (entry) =>
+                (entry.notes ?? '').toLowerCase().contains(query) ||
+                entry.amount.toString().contains(query),
+          )
+          .toList();
+    }
+    if (filter.type != null) {
+      result = result.where((entry) => entry.type == filter.type).toList();
+    }
+    result.sort((a, b) => b.date.compareTo(a.date));
+    return result;
+  }
+
+  @override
+  Future<List<String>> persons() async => [];
+}
+
 void main() {
   testWidgets('starts on Home and switches theme from the drawer', (
     tester,
@@ -413,6 +443,46 @@ void main() {
     expect(savings.goals.single.name, 'Emergency Fund');
   });
 
+  testWidgets('searches history and clears the search', (tester) async {
+    final history = MemoryHistory([
+      LedgerEntry(
+        type: EntryType.expense,
+        amount: 500,
+        date: DateTime(2026, 12, 27),
+        categoryId: 1,
+        notes: 'Office lunch',
+      ),
+    ]);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          historyRepositoryProvider.overrideWithValue(history),
+          categoryRepositoryProvider.overrideWithValue(MemoryCategories()),
+        ],
+        child: const FinTrackApp(),
+      ),
+    );
+
+    await tester.tap(find.byTooltip('Open navigation menu'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('History'));
+    await tester.tap(find.text('History'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Expense'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField).first, 'lunch');
+    await tester.pumpAndSettle();
+    expect(find.text('₹500'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField).first, 'no match');
+    await tester.pumpAndSettle();
+    expect(find.text('No matching entries.'), findsOneWidget);
+
+    await tester.tap(find.text('Clear'));
+    await tester.pumpAndSettle();
+    expect(find.text('₹500'), findsOneWidget);
+  });
+
   testWidgets('deposit updates the list and warns about duplicates', (
     tester,
   ) async {
@@ -456,5 +526,4 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('100%  -  Completed'), findsOneWidget);
   });
-
 }
