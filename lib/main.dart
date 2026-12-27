@@ -7,6 +7,7 @@ import 'data/repositories/loan_repository.dart';
 import 'data/repositories/category_repository.dart';
 import 'data/repositories/ledger_repository.dart';
 import 'data/repositories/settings_repository.dart';
+import 'data/repositories/savings_repository.dart';
 import 'features/settings/theme_controller.dart';
 
 Future<void> main() async {
@@ -17,6 +18,7 @@ Future<void> main() async {
     final loans = SqliteLoanRepository(db);
     final ledger = SqliteLedgerRepository(db);
     final categories = SqliteCategoryRepository(db);
+    final savings = SqliteSavingsRepository(db);
     final theme = themeModeFromName(await settings.read(themeModeKey));
     runApp(
       ProviderScope(
@@ -25,6 +27,7 @@ Future<void> main() async {
           loanRepositoryProvider.overrideWithValue(loans),
           ledgerRepositoryProvider.overrideWithValue(ledger),
           categoryRepositoryProvider.overrideWithValue(categories),
+          savingsRepositoryProvider.overrideWithValue(savings),
           initialThemeModeProvider.overrideWithValue(theme),
         ],
         child: const FinTrackApp(),
