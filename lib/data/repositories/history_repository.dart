@@ -121,34 +121,27 @@ class SqliteHistoryRepository implements HistoryRepository {
     return entries;
   }
 
-  Map<int, String> _categoryNamesCache = {};
-
   Future<Map<int, String>> _categoryNames() async {
-    if (_categoryNamesCache.isNotEmpty) return _categoryNamesCache;
     final rows = await _db.query('categories', columns: ['id', 'name']);
-    _categoryNamesCache = {
+    return {
       for (final row in rows) row['id'] as int: row['name'] as String,
     };
-    return _categoryNamesCache;
   }
 
   Future<List<LedgerEntry>> _filterPerson(
     List<LedgerEntry> entries,
     String person,
   ) async {
-    final personMap = await _personNames();
+    final names = await _personNames();
     final query = person.trim().toLowerCase();
     return entries.where((entry) {
       final name =
-          personMap[entry.receivableId] ?? personMap[entry.payableId] ?? '';
+          names[entry.receivableId] ?? names[entry.payableId] ?? '';
       return name.toLowerCase() == query;
     }).toList();
   }
 
-  Map<int, String> _personCache = {};
-
   Future<Map<int, String>> _personNames() async {
-    if (_personCache.isNotEmpty) return _personCache;
     final map = <int, String>{};
     for (final table in ['receivables', 'payables']) {
       final rows = await _db.query(table, columns: ['id', 'person_name']);
@@ -156,7 +149,6 @@ class SqliteHistoryRepository implements HistoryRepository {
         map[row['id'] as int] = row['person_name'] as String;
       }
     }
-    _personCache = map;
     return map;
   }
 

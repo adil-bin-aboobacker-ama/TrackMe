@@ -108,7 +108,9 @@ class DashboardScreen extends ConsumerWidget {
                 )
               else
                 FutureBuilder(
-                  future: ref.read(categoryRepositoryProvider).list(),
+                  future: ref
+                    .read(categoryRepositoryProvider)
+                    .list(includeArchived: true),
                   builder: (context, snapshot) {
                     final categories = snapshot.data ?? [];
                     final names = {

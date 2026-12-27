@@ -4,7 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/models/deleted_item.dart';
 import '../../data/repositories/deletion_repository.dart';
 
-final deletedItemsProvider = FutureProvider<List<DeletedItem>>(
+final deletedItemsProvider = FutureProvider.autoDispose<List<DeletedItem>>(
   (ref) => ref.read(deletionRepositoryProvider).list(),
 );
 
@@ -16,12 +16,19 @@ class RecentlyDeletedScreen extends ConsumerWidget {
     WidgetRef ref,
     DeletedItem item,
   ) async {
-    await ref.read(deletionRepositoryProvider).restore(item);
-    ref.invalidate(deletedItemsProvider);
+    var message = 'Item restored';
+    try {
+      await ref.read(deletionRepositoryProvider).restore(item);
+      ref.invalidate(deletedItemsProvider);
+    } on StateError catch (error) {
+      message = error.message;
+    } catch (_) {
+      message = 'Could not restore the item';
+    }
     if (!context.mounted) return;
     ScaffoldMessenger.of(
       context,
-    ).showSnackBar(const SnackBar(content: Text('Item restored')));
+    ).showSnackBar(SnackBar(content: Text(message)));
   }
 
   Future<void> _permanentlyDelete(

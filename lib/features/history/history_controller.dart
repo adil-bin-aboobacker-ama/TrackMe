@@ -4,11 +4,11 @@ import '../../data/models/ledger_entry.dart';
 import '../../data/repositories/history_repository.dart';
 
 final historyFilterProvider =
-    NotifierProvider<HistoryFilterController, HistoryFilter>(
+    NotifierProvider.autoDispose<HistoryFilterController, HistoryFilter>(
       HistoryFilterController.new,
     );
 
-final historyEntriesProvider = FutureProvider<List<LedgerEntry>>((ref) async {
+final historyEntriesProvider = FutureProvider.autoDispose<List<LedgerEntry>>((ref) async {
   final filter = ref.watch(historyFilterProvider);
   return ref.read(historyRepositoryProvider).list(filter);
 });

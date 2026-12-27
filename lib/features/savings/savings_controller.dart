@@ -11,7 +11,7 @@ final savingsHistoryProvider = FutureProvider.autoDispose
     );
 
 final savingsGoalsProvider =
-    AsyncNotifierProvider<SavingsGoalsController, List<SavingsGoal>>(
+    AsyncNotifierProvider.autoDispose<SavingsGoalsController, List<SavingsGoal>>(
       SavingsGoalsController.new,
     );
 

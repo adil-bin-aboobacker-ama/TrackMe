@@ -43,8 +43,10 @@ class DashboardData {
   final List<LedgerEntry> recent;
 }
 
-final dashboardProvider = FutureProvider<DashboardData>((ref) async {
+final dashboardProvider = FutureProvider.autoDispose<DashboardData>((ref) async {
   final range = ref.watch(dashboardPeriodProvider);
+  final loanRepository = ref.read(loanRepositoryProvider);
+  final savingsRepository = ref.read(savingsRepositoryProvider);
   final entries = await ref.read(ledgerRepositoryProvider).list();
   final flow = CashFlow.of(entries, range);
   final todayExpense = CashFlow.of(
@@ -52,7 +54,6 @@ final dashboardProvider = FutureProvider<DashboardData>((ref) async {
     DateRange.day(DateTime.now()),
   ).expense;
 
-  final loanRepository = ref.read(loanRepositoryProvider);
   var receivableOutstanding = 0;
   for (final loan in await loanRepository.list(LoanKind.receivable)) {
     final repayments = await loanRepository.repayments(
@@ -78,7 +79,6 @@ final dashboardProvider = FutureProvider<DashboardData>((ref) async {
   }
 
   var savingsSaved = 0;
-  final savingsRepository = ref.read(savingsRepositoryProvider);
   for (final goal in await savingsRepository.list()) {
     final progress = SavingsProgress.from(
       goal.targetAmount,

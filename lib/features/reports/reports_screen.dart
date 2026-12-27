@@ -48,11 +48,11 @@ class ReportsScreen extends ConsumerWidget {
   }
 }
 
-final _reportEntriesProvider = FutureProvider<List<LedgerEntry>>(
+final _reportEntriesProvider = FutureProvider.autoDispose<List<LedgerEntry>>(
   (ref) => ref.read(ledgerRepositoryProvider).list(),
 );
 
-final _reportLoansProvider = FutureProvider<Map<String, int>>((ref) async {
+final _reportLoansProvider = FutureProvider.autoDispose<Map<String, int>>((ref) async {
   final repository = ref.read(loanRepositoryProvider);
   var receivable = 0;
   var payable = 0;
@@ -70,7 +70,7 @@ final _reportLoansProvider = FutureProvider<Map<String, int>>((ref) async {
   return {'receivable': receivable, 'payable': payable};
 });
 
-final _reportSavingsProvider = FutureProvider<Map<String, int>>((ref) async {
+final _reportSavingsProvider = FutureProvider.autoDispose<Map<String, int>>((ref) async {
   final repository = ref.read(savingsRepositoryProvider);
   var target = 0;
   var saved = 0;
@@ -124,7 +124,9 @@ class _ExpenseReport extends StatelessWidget {
               )
             else
               FutureBuilder(
-                future: ref.read(categoryRepositoryProvider).list(),
+                future: ref
+                    .read(categoryRepositoryProvider)
+                    .list(includeArchived: true),
                 builder: (context, snapshot) {
                   final categories = snapshot.data ?? [];
                   final names = {

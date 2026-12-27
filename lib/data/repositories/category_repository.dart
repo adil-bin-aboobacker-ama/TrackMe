@@ -92,7 +92,7 @@ class SqliteCategoryRepository implements CategoryRepository {
       final used = await txn.query(
         'transactions',
         columns: ['id'],
-        where: 'category_id = ? AND deleted_at IS NULL',
+        where: 'category_id = ?',
         whereArgs: [id],
         limit: 1,
       );

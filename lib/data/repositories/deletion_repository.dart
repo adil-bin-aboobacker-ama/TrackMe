@@ -103,58 +103,97 @@ class SqliteDeletionRepository implements DeletionRepository {
     });
   }
 
+  /// Restoring a loan or goal brings back only what was deleted with it.
+  /// Throws [StateError] with a message for the user if it cannot restore.
   @override
   Future<void> restore(DeletedItem item) async {
     await _db.transaction((txn) async {
-      switch (item.kind) {
-        case DeletedKind.transaction:
-          await txn.update(
-            'transactions',
-            {'deleted_at': null},
-            where: 'id = ?',
-            whereArgs: [item.id],
-          );
-        case DeletedKind.receivable:
-          await txn.update(
-            'receivables',
-            {'deleted_at': null},
-            where: 'id = ?',
-            whereArgs: [item.id],
-          );
-          await txn.update(
-            'transactions',
-            {'deleted_at': null},
-            where: 'receivable_id = ?',
-            whereArgs: [item.id],
-          );
-        case DeletedKind.payable:
-          await txn.update(
-            'payables',
-            {'deleted_at': null},
-            where: 'id = ?',
-            whereArgs: [item.id],
-          );
-          await txn.update(
-            'transactions',
-            {'deleted_at': null},
-            where: 'payable_id = ?',
-            whereArgs: [item.id],
-          );
-        case DeletedKind.savingsGoal:
-          await txn.update(
-            'savings_goals',
-            {'deleted_at': null},
-            where: 'id = ?',
-            whereArgs: [item.id],
-          );
-          await txn.update(
-            'transactions',
-            {'deleted_at': null},
-            where: 'savings_goal_id = ?',
-            whereArgs: [item.id],
-          );
+      if (item.kind == DeletedKind.transaction) {
+        await _restoreEntry(txn, item.id);
+        return;
       }
+      final (table, column) = switch (item.kind) {
+        DeletedKind.receivable => ('receivables', 'receivable_id'),
+        DeletedKind.payable => ('payables', 'payable_id'),
+        _ => ('savings_goals', 'savings_goal_id'),
+      };
+      final rows = await txn.query(
+        table,
+        columns: ['deleted_at'],
+        where: 'id = ?',
+        whereArgs: [item.id],
+      );
+      if (rows.isEmpty || rows.single['deleted_at'] == null) return;
+      final deletedAt = rows.single['deleted_at'] as int;
+      await txn.update(
+        table,
+        {'deleted_at': null},
+        where: 'id = ?',
+        whereArgs: [item.id],
+      );
+      await txn.update(
+        'transactions',
+        {'deleted_at': null},
+        where: '$column = ? AND deleted_at = ?',
+        whereArgs: [item.id, deletedAt],
+      );
     });
+  }
+
+  Future<void> _restoreEntry(Transaction txn, int id) async {
+    final rows = await txn.query(
+      'transactions',
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+    if (rows.isEmpty) return;
+    final entry = LedgerEntry.fromMap(rows.single);
+
+    for (final (table, parentId) in [
+      ('receivables', entry.receivableId),
+      ('payables', entry.payableId),
+      ('savings_goals', entry.savingsGoalId),
+    ]) {
+      if (parentId == null) continue;
+      final parent = await txn.query(
+        table,
+        columns: ['deleted_at'],
+        where: 'id = ?',
+        whereArgs: [parentId],
+      );
+      if (parent.isEmpty || parent.single['deleted_at'] != null) {
+        throw StateError('Restore its loan or savings goal first');
+      }
+    }
+
+    if (entry.type == EntryType.receivableRepayment ||
+        entry.type == EntryType.payableRepayment) {
+      final column = entry.receivableId != null
+          ? 'receivable_id'
+          : 'payable_id';
+      final others = await txn.query(
+        'transactions',
+        where: '$column = ? AND deleted_at IS NULL',
+        whereArgs: [entry.receivableId ?? entry.payableId],
+      );
+      var outstanding = 0;
+      for (final row in others.map(LedgerEntry.fromMap)) {
+        final isLoan =
+            row.type == EntryType.moneyLent ||
+            row.type == EntryType.moneyBorrowed;
+        outstanding += isLoan ? row.amount : -row.amount;
+      }
+      if (entry.amount > outstanding) {
+        throw StateError('This repayment is more than the outstanding amount');
+      }
+    }
+
+    await txn.update(
+      'transactions',
+      {'deleted_at': null},
+      where: 'id = ?',
+      whereArgs: [id],
+    );
   }
 
   @override

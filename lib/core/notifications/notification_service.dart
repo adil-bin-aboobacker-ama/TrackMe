@@ -4,6 +4,7 @@ import 'package:timezone/data/latest.dart' as timezone_data;
 import 'package:timezone/timezone.dart' as timezone;
 
 import '../../data/repositories/settings_repository.dart';
+import 'notification_times.dart';
 
 const String expenseReminderKey = 'notifications.expense_reminder';
 const String monthlySummaryKey = 'notifications.monthly_summary';
@@ -24,7 +25,6 @@ class NotificationService {
 
   Future<void> initialize() async {
     timezone_data.initializeTimeZones();
-    timezone.setLocalLocation(timezone.getLocation('UTC'));
     const android = AndroidInitializationSettings('@mipmap/ic_launcher');
     const settings = InitializationSettings(android: android);
     await _notifications.initialize(settings: settings);
@@ -60,17 +60,11 @@ class NotificationService {
   }
 
   Future<void> scheduleExpenseReminder() async {
-    final now = timezone.TZDateTime.now(timezone.local);
-    var scheduled = timezone.TZDateTime(
-      timezone.local,
-      now.year,
-      now.month,
-      now.day,
-      21,
+    // Converting from device time keeps 9 PM correct in any timezone.
+    final scheduled = timezone.TZDateTime.from(
+      nextExpenseReminder(DateTime.now()),
+      timezone.UTC,
     );
-    if (!scheduled.isAfter(now)) {
-      scheduled = scheduled.add(const Duration(days: 1));
-    }
     await _notifications.zonedSchedule(
       id: expenseReminderId,
       title: 'Add today\'s expenses',
@@ -90,24 +84,10 @@ class NotificationService {
   }
 
   Future<void> scheduleMonthlySummary() async {
-    var now = timezone.TZDateTime.now(timezone.local);
-    var scheduled = timezone.TZDateTime(
-      timezone.local,
-      now.year,
-      now.month,
-      DateTime(now.year, now.month + 1, 0).day,
-      20,
+    final scheduled = timezone.TZDateTime.from(
+      nextMonthlySummary(DateTime.now()),
+      timezone.UTC,
     );
-    if (!scheduled.isAfter(now)) {
-      now = timezone.TZDateTime(timezone.local, now.year, now.month + 1, 1);
-      scheduled = timezone.TZDateTime(
-        timezone.local,
-        now.year,
-        now.month,
-        DateTime(now.year, now.month + 1, 0).day,
-        20,
-      );
-    }
     await _notifications.zonedSchedule(
       id: monthlySummaryId,
       title: 'Monthly summary',

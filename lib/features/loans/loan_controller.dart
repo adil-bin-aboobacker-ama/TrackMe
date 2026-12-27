@@ -4,13 +4,20 @@ import '../../data/models/ledger_entry.dart';
 import '../../data/models/loan.dart';
 import '../../data/repositories/loan_repository.dart';
 
+/// Repayments of one loan, used for the totals in the list.
+final loanRepaymentsProvider = FutureProvider.autoDispose
+    .family<List<LedgerEntry>, (LoanKind, int)>(
+      (ref, loan) =>
+          ref.watch(loanRepositoryProvider).repayments(loan.$1, loan.$2),
+    );
+
 final receivableLoansProvider =
-    AsyncNotifierProvider<ReceivableLoansController, List<Loan>>(
+    AsyncNotifierProvider.autoDispose<ReceivableLoansController, List<Loan>>(
       ReceivableLoansController.new,
     );
 
 final payableLoansProvider =
-    AsyncNotifierProvider<PayableLoansController, List<Loan>>(
+    AsyncNotifierProvider.autoDispose<PayableLoansController, List<Loan>>(
       PayableLoansController.new,
     );
 

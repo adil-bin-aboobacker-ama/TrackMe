@@ -27,8 +27,15 @@ Future<void> main() async {
     final deletion = SqliteDeletionRepository(db);
     final backup = SqliteBackupRepository(db);
     final notifications = NotificationService(settings);
-    await notifications.initialize();
-    await notifications.reschedule();
+    try {
+      await notifications.initialize();
+      await notifications.reschedule();
+    } catch (error, stack) {
+      // A reminder problem must not stop the app from opening.
+      FlutterError.reportError(
+        FlutterErrorDetails(exception: error, stack: stack),
+      );
+    }
     await deletion.purgeExpired();
     final theme = themeModeFromName(await settings.read(themeModeKey));
     runApp(
