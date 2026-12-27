@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'theme_controller.dart';
+import 'deletion_screens.dart';
 
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
@@ -35,6 +36,24 @@ class SettingsScreen extends ConsumerWidget {
               }
             },
           ),
+        const Divider(),
+        const ListTile(title: Text('Data')),
+        ListTile(
+          leading: const Icon(Icons.delete_outline),
+          title: const Text('Recently Deleted'),
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => const RecentlyDeletedScreen()),
+          ),
+        ),
+        ListTile(
+          leading: const Icon(Icons.warning_amber_outlined),
+          title: const Text('Clear All Data'),
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => const ClearAllDataScreen()),
+          ),
+        ),
       ],
     );
   }

@@ -9,6 +9,8 @@ import 'package:fintrack/data/repositories/ledger_repository.dart';
 import 'package:fintrack/data/repositories/loan_repository.dart';
 import 'package:fintrack/data/repositories/savings_repository.dart';
 import 'package:fintrack/data/repositories/history_repository.dart';
+import 'package:fintrack/data/repositories/deletion_repository.dart';
+import 'package:fintrack/data/models/deleted_item.dart';
 import 'package:fintrack/data/repositories/settings_repository.dart';
 import 'package:fintrack/features/settings/theme_controller.dart';
 import 'package:fintrack/features/dashboard/dashboard_provider.dart';
@@ -313,6 +315,33 @@ class MemoryHistory implements HistoryRepository {
   Future<List<String>> persons() async => [];
 }
 
+class MemoryDeletion implements DeletionRepository {
+  final List<DeletedItem> items = [];
+  bool cleared = false;
+
+  @override
+  Future<void> clearAllData() async {
+    cleared = true;
+    items.clear();
+  }
+
+  @override
+  Future<List<DeletedItem>> list() async => items;
+
+  @override
+  Future<void> permanentlyDelete(DeletedItem item) async {
+    items.remove(item);
+  }
+
+  @override
+  Future<void> purgeExpired() async {}
+
+  @override
+  Future<void> restore(DeletedItem item) async {
+    items.remove(item);
+  }
+}
+
 void main() {
   testWidgets('starts on Home and switches theme from the drawer', (
     tester,
@@ -520,6 +549,27 @@ void main() {
 
     expect(find.text('Expenses'), findsOneWidget);
     expect(find.text('Income vs expense'), findsOneWidget);
+  });
+
+  testWidgets('opens Recently Deleted from Settings', (tester) async {
+    final deletion = MemoryDeletion();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [deletionRepositoryProvider.overrideWithValue(deletion)],
+        child: const FinTrackApp(),
+      ),
+    );
+
+    await tester.tap(find.byTooltip('Open navigation menu'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Settings'));
+    await tester.tap(find.text('Settings'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Recently Deleted'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Recently Deleted'), findsOneWidget);
+    expect(find.text('No recently deleted items'), findsOneWidget);
   });
 
   testWidgets('deposit updates the list and warns about duplicates', (

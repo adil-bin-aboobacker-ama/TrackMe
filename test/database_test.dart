@@ -7,6 +7,7 @@ import 'package:fintrack/data/repositories/ledger_repository.dart';
 import 'package:fintrack/data/repositories/loan_repository.dart';
 import 'package:fintrack/data/repositories/savings_repository.dart';
 import 'package:fintrack/data/repositories/history_repository.dart';
+import 'package:fintrack/data/repositories/deletion_repository.dart';
 import 'package:fintrack/data/repositories/settings_repository.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -408,5 +409,97 @@ void main() {
       whereArgs: [repaymentId],
     )).single;
     expect(row['deleted_at'], 1);
+  });
+
+  test('restores and permanently deletes a deleted entry', () async {
+    final ledgerId = await db.insert(
+      'transactions',
+      LedgerEntry(
+        type: EntryType.expense,
+        amount: 500,
+        date: DateTime(2026, 12, 27),
+        categoryId: 1,
+      ).toMap(),
+    );
+    await db.update(
+      'transactions',
+      {'deleted_at': DateTime.now().millisecondsSinceEpoch},
+      where: 'id = ?',
+      whereArgs: [ledgerId],
+    );
+    final deletion = SqliteDeletionRepository(db);
+    final items = await deletion.list();
+    expect(items, hasLength(1));
+
+    await deletion.restore(items.single);
+    expect(
+      (await db.query(
+        'transactions',
+        where: 'id = ?',
+        whereArgs: [ledgerId],
+      )).single['deleted_at'],
+      isNull,
+    );
+
+    await db.update(
+      'transactions',
+      {'deleted_at': DateTime.now().millisecondsSinceEpoch},
+      where: 'id = ?',
+      whereArgs: [ledgerId],
+    );
+    await deletion.permanentlyDelete((await deletion.list()).single);
+    expect(await db.query('transactions'), isEmpty);
+  });
+
+  test('purges items older than thirty days', () async {
+    final old = DateTime.now()
+        .subtract(const Duration(days: 31))
+        .millisecondsSinceEpoch;
+    await db.insert(
+      'transactions',
+      LedgerEntry(
+        type: EntryType.income,
+        amount: 100,
+        date: DateTime(2026, 12, 27),
+        categoryId: 12,
+        deletedAt: DateTime.fromMillisecondsSinceEpoch(old),
+      ).toMap(),
+    );
+    final deletion = SqliteDeletionRepository(db);
+    await deletion.purgeExpired();
+
+    expect(await db.query('transactions'), isEmpty);
+  });
+
+  test('clear all data keeps defaults and settings', () async {
+    await db.insert('app_settings', {'key': 'theme_mode', 'value': 'dark'});
+    await db.insert('categories', {
+      'name': 'Custom',
+      'category_type': 'expense',
+      'is_default': 0,
+      'is_archived': 0,
+      'created_at': DateTime.now().millisecondsSinceEpoch,
+      'updated_at': DateTime.now().millisecondsSinceEpoch,
+    });
+    await db.insert(
+      'transactions',
+      LedgerEntry(
+        type: EntryType.expense,
+        amount: 250,
+        date: DateTime(2026, 12, 27),
+        categoryId: 1,
+      ).toMap(),
+    );
+
+    final deletion = SqliteDeletionRepository(db);
+    await deletion.clearAllData();
+
+    expect(await db.query('transactions'), isEmpty);
+    expect(await db.query('receivables'), isEmpty);
+    expect(await db.query('payables'), isEmpty);
+    expect(await db.query('savings_goals'), isEmpty);
+    expect(await db.query('categories', where: 'is_default = 0'), isEmpty);
+    expect(await db.query('categories'), hasLength(18));
+    expect((await db.query('app_settings')).single['value'], 'dark');
   });
 }
