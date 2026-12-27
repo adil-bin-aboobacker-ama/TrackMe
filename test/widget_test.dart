@@ -10,9 +10,11 @@ import 'package:fintrack/data/repositories/loan_repository.dart';
 import 'package:fintrack/data/repositories/savings_repository.dart';
 import 'package:fintrack/data/repositories/history_repository.dart';
 import 'package:fintrack/data/repositories/deletion_repository.dart';
+import 'package:fintrack/data/repositories/backup_repository.dart';
 import 'package:fintrack/data/models/deleted_item.dart';
 import 'package:fintrack/data/repositories/settings_repository.dart';
 import 'package:fintrack/features/settings/theme_controller.dart';
+import 'package:fintrack/core/notifications/notification_service.dart';
 import 'package:fintrack/features/dashboard/dashboard_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -342,6 +344,20 @@ class MemoryDeletion implements DeletionRepository {
   }
 }
 
+class MemoryBackup implements BackupRepository {
+  @override
+  Future<Map<String, Object?>> exportData() async => {
+    'format_version': 1,
+    'app_identifier': 'fintrack',
+  };
+
+  @override
+  Future<void> restoreData(Map<String, Object?> backup) async {}
+
+  @override
+  void validateData(Map<String, Object?> backup) {}
+}
+
 void main() {
   testWidgets('starts on Home and switches theme from the drawer', (
     tester,
@@ -353,6 +369,9 @@ void main() {
       ProviderScope(
         overrides: [
           settingsRepositoryProvider.overrideWithValue(settings),
+          notificationServiceProvider.overrideWithValue(
+            NotificationService(settings),
+          ),
           ledgerRepositoryProvider.overrideWithValue(ledger),
           categoryRepositoryProvider.overrideWithValue(categories),
           dashboardProvider.overrideWith(
@@ -551,11 +570,17 @@ void main() {
     expect(find.text('Income vs expense'), findsOneWidget);
   });
 
-  testWidgets('opens Recently Deleted from Settings', (tester) async {
-    final deletion = MemoryDeletion();
+  testWidgets('opens Backup and Restore from Settings', (tester) async {
+    final settings = MemorySettings();
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [deletionRepositoryProvider.overrideWithValue(deletion)],
+        overrides: [
+          backupRepositoryProvider.overrideWithValue(MemoryBackup()),
+          settingsRepositoryProvider.overrideWithValue(settings),
+          notificationServiceProvider.overrideWithValue(
+            NotificationService(settings),
+          ),
+        ],
         child: const FinTrackApp(),
       ),
     );
@@ -564,6 +589,37 @@ void main() {
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Settings'));
     await tester.tap(find.text('Settings'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Backup and Restore'));
+    await tester.tap(find.text('Backup and Restore'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Create and share backup'), findsOneWidget);
+    expect(find.text('Restore from JSON'), findsOneWidget);
+  });
+
+  testWidgets('opens Recently Deleted from Settings', (tester) async {
+    final deletion = MemoryDeletion();
+    final settings = MemorySettings();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          deletionRepositoryProvider.overrideWithValue(deletion),
+          settingsRepositoryProvider.overrideWithValue(settings),
+          notificationServiceProvider.overrideWithValue(
+            NotificationService(settings),
+          ),
+        ],
+        child: const FinTrackApp(),
+      ),
+    );
+
+    await tester.tap(find.byTooltip('Open navigation menu'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Settings'));
+    await tester.tap(find.text('Settings'));
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(ListView), const Offset(0, -500));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Recently Deleted'));
     await tester.pumpAndSettle();
