@@ -1,5 +1,6 @@
 import 'package:fintrack/app.dart';
 import 'package:fintrack/data/models/category.dart';
+import 'package:fintrack/data/models/calculations.dart';
 import 'package:fintrack/data/models/ledger_entry.dart';
 import 'package:fintrack/data/models/loan.dart';
 import 'package:fintrack/data/models/savings_goal.dart';
@@ -10,6 +11,7 @@ import 'package:fintrack/data/repositories/savings_repository.dart';
 import 'package:fintrack/data/repositories/history_repository.dart';
 import 'package:fintrack/data/repositories/settings_repository.dart';
 import 'package:fintrack/features/settings/theme_controller.dart';
+import 'package:fintrack/features/dashboard/dashboard_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -324,11 +326,23 @@ void main() {
           settingsRepositoryProvider.overrideWithValue(settings),
           ledgerRepositoryProvider.overrideWithValue(ledger),
           categoryRepositoryProvider.overrideWithValue(categories),
+          dashboardProvider.overrideWith(
+            (ref) async => const DashboardData(
+              entries: [],
+              flow: CashFlow(income: 0, expense: 0),
+              todayExpense: 0,
+              receivableOutstanding: 0,
+              payableOutstanding: 0,
+              savingsSaved: 0,
+              recent: [],
+            ),
+          ),
         ],
         child: const FinTrackApp(),
       ),
     );
-    expect(find.text('Home is not built yet.'), findsOneWidget);
+    await tester.pumpAndSettle();
+    expect(find.text('Today'), findsOneWidget);
 
     await tester.tap(find.byTooltip('Open navigation menu'));
     await tester.pumpAndSettle();
@@ -481,6 +495,31 @@ void main() {
     await tester.tap(find.text('Clear'));
     await tester.pumpAndSettle();
     expect(find.text('₹500'), findsOneWidget);
+  });
+
+  testWidgets('opens Reports and shows report tabs', (tester) async {
+    final ledger = MemoryLedger();
+    final loans = MemoryLoans();
+    final savings = MemorySavings();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          ledgerRepositoryProvider.overrideWithValue(ledger),
+          loanRepositoryProvider.overrideWithValue(loans),
+          savingsRepositoryProvider.overrideWithValue(savings),
+        ],
+        child: const FinTrackApp(),
+      ),
+    );
+
+    await tester.tap(find.byTooltip('Open navigation menu'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Reports'));
+    await tester.tap(find.text('Reports'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Expenses'), findsOneWidget);
+    expect(find.text('Income vs expense'), findsOneWidget);
   });
 
   testWidgets('deposit updates the list and warns about duplicates', (
