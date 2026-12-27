@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../../shared/widgets/empty_state.dart';
 import '../../data/models/loan.dart';
 import '../expenses/expense_screen.dart';
 import '../income/income_screen.dart';
@@ -8,6 +7,8 @@ import '../loans/loan_screen.dart';
 import '../savings/savings_screen.dart';
 import '../settings/settings_screen.dart';
 import '../history/history_screen.dart';
+import 'dashboard_screen.dart';
+import '../reports/reports_screen.dart';
 
 enum AppSection {
   home('Home', Icons.home_outlined),
@@ -62,6 +63,7 @@ class _HomeShellState extends State<HomeShell> {
         ],
       ),
       body: switch (_section) {
+        AppSection.home => const DashboardScreen(),
         AppSection.expenses => const ExpenseScreen(),
         AppSection.income => const IncomeScreen(),
         AppSection.receivables => const LoanScreen(kind: LoanKind.receivable),
@@ -69,10 +71,7 @@ class _HomeShellState extends State<HomeShell> {
         AppSection.settings => const SettingsScreen(),
         AppSection.savings => const SavingsScreen(),
         AppSection.history => const HistoryScreen(),
-        AppSection.home || AppSection.reports => EmptyState(
-          icon: _section.icon,
-          message: '${_section.title} is not built yet.',
-        ),
+        AppSection.reports => const ReportsScreen(),
       },
     );
   }
