@@ -297,4 +297,69 @@ void main() {
     expect(rows, hasLength(1));
     expect(rows.single['deleted_at'], isNotNull);
   });
+
+  test('deleting a goal keeps earlier deletion times', () async {
+    final savings = SqliteSavingsRepository(db);
+    final goalId = await savings.add(
+      name: 'Bike',
+      targetAmount: 5000,
+      openingSaved: 100,
+    );
+    final entryId = (await savings.history(goalId)).single.id!;
+    await db.update(
+      'transactions',
+      {'deleted_at': 1},
+      where: 'id = ?',
+      whereArgs: [entryId],
+    );
+
+    await savings.softDelete(goalId);
+
+    final row = (await db.query(
+      'transactions',
+      where: 'id = ?',
+      whereArgs: [entryId],
+    )).single;
+    expect(row['deleted_at'], 1);
+  });
+
+  test('deleting a loan keeps earlier deletion times', () async {
+    final loans = SqliteLoanRepository(db);
+    final loanId = await loans.add(
+      LoanKind.receivable,
+      personName: 'Anu',
+      original: LedgerEntry(
+        type: EntryType.moneyLent,
+        amount: 500,
+        date: DateTime(2026, 12, 27),
+        receivableId: 1,
+      ),
+    );
+    final repaymentId = await loans.addRepayment(
+      LoanKind.receivable,
+      loanId: loanId,
+      repayment: LedgerEntry(
+        type: EntryType.receivableRepayment,
+        amount: 200,
+        date: DateTime(2026, 12, 27),
+        receivableId: loanId,
+      ),
+    );
+    await db.update(
+      'transactions',
+      {'deleted_at': 1},
+      where: 'id = ?',
+      whereArgs: [repaymentId],
+    );
+
+    await loans.softDelete(LoanKind.receivable, loanId);
+
+    final row = (await db.query(
+      'transactions',
+      where: 'id = ?',
+      whereArgs: [repaymentId],
+    )).single;
+    expect(row['deleted_at'], 1);
+  });
+
 }

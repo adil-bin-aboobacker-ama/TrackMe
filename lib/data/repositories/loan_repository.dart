@@ -174,7 +174,7 @@ class SqliteLoanRepository implements LoanRepository {
       await txn.update(
         'transactions',
         {'deleted_at': now, 'updated_at': now},
-        where: '$linkColumn = ?',
+        where: '$linkColumn = ? AND deleted_at IS NULL',
         whereArgs: [loanId],
       );
     });

@@ -118,7 +118,7 @@ class SqliteSavingsRepository implements SavingsRepository {
       await txn.update(
         'transactions',
         {'deleted_at': now, 'updated_at': now},
-        where: 'savings_goal_id = ?',
+        where: 'savings_goal_id = ? AND deleted_at IS NULL',
         whereArgs: [goalId],
       );
     });
