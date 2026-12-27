@@ -6,6 +6,7 @@ import 'package:fintrack/data/repositories/category_repository.dart';
 import 'package:fintrack/data/repositories/ledger_repository.dart';
 import 'package:fintrack/data/repositories/loan_repository.dart';
 import 'package:fintrack/data/repositories/savings_repository.dart';
+import 'package:fintrack/data/repositories/history_repository.dart';
 import 'package:fintrack/data/repositories/settings_repository.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -298,6 +299,53 @@ void main() {
     expect(rows.single['deleted_at'], isNotNull);
   });
 
+  test(
+    'history is newest first and filters by type, month and search',
+    () async {
+      await db.insert(
+        'transactions',
+        LedgerEntry(
+          type: EntryType.expense,
+          amount: 500,
+          date: DateTime(2026, 12, 20),
+          categoryId: 1,
+          notes: 'Office lunch',
+        ).toMap(),
+      );
+      await db.insert(
+        'transactions',
+        LedgerEntry(
+          type: EntryType.income,
+          amount: 5000,
+          date: DateTime(2026, 11, 20),
+          categoryId: 12,
+          notes: 'November salary',
+        ).toMap(),
+      );
+      final history = SqliteHistoryRepository(db);
+
+      final all = await history.list(const HistoryFilter());
+      expect(all, hasLength(2));
+      expect(all.first.amount, 500);
+
+      final december = await history.list(
+        HistoryFilter(month: DateTime(2026, 12)),
+      );
+      expect(december, hasLength(1));
+
+      final expense = await history.list(
+        HistoryFilter(type: EntryType.expense),
+      );
+      expect(expense, hasLength(1));
+
+      final lunch = await history.list(const HistoryFilter(search: 'lunch'));
+      expect(lunch.single.notes, 'Office lunch');
+
+      final amount = await history.list(const HistoryFilter(search: '5000'));
+      expect(amount, hasLength(1));
+    },
+  );
+
   test('deleting a goal keeps earlier deletion times', () async {
     final savings = SqliteSavingsRepository(db);
     final goalId = await savings.add(
@@ -361,5 +409,4 @@ void main() {
     )).single;
     expect(row['deleted_at'], 1);
   });
-
 }

@@ -199,8 +199,7 @@ class SavingsGoalDetailScreen extends ConsumerStatefulWidget {
 
 class _SavingsGoalDetailScreenState
     extends ConsumerState<SavingsGoalDetailScreen> {
-  void _reload() =>
-      ref.invalidate(savingsHistoryProvider(widget.goal.id));
+  void _reload() => ref.invalidate(savingsHistoryProvider(widget.goal.id));
 
   Future<void> _openMovement(EntryType type, {LedgerEntry? initial}) async {
     await Navigator.push(
@@ -210,7 +209,8 @@ class _SavingsGoalDetailScreenState
           type: type,
           goalId: widget.goal.id,
           existing:
-              ref.read(savingsHistoryProvider(widget.goal.id)).value ?? const [],
+              ref.read(savingsHistoryProvider(widget.goal.id)).value ??
+              const [],
           initial: initial,
           onSave: (amount, date) async {
             try {
@@ -278,90 +278,98 @@ class _SavingsGoalDetailScreenState
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: Text(widget.goal.name)),
-      body: ref.watch(savingsHistoryProvider(widget.goal.id)).when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (error, stackTrace) =>
-            const Center(child: Text('Could not load the history')),
-        data: (history) {
-          final progress = SavingsProgress.from(
-            widget.goal.targetAmount,
-            history,
-          );
-          return ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Saved: ${Money.format(progress.saved)}',
-                        style: Theme.of(context).textTheme.titleMedium,
+      body: ref
+          .watch(savingsHistoryProvider(widget.goal.id))
+          .when(
+            loading: () => const Center(child: CircularProgressIndicator()),
+            error: (error, stackTrace) =>
+                const Center(child: Text('Could not load the history')),
+            data: (history) {
+              final progress = SavingsProgress.from(
+                widget.goal.targetAmount,
+                history,
+              );
+              return ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Saved: ${Money.format(progress.saved)}',
+                            style: Theme.of(context).textTheme.titleMedium,
+                          ),
+                          const SizedBox(height: 8),
+                          Text('Target: ${Money.format(progress.target)}'),
+                          Text(
+                            'Remaining: ${Money.format(progress.remaining)}',
+                          ),
+                          SavingsProgressView(progress: progress),
+                          if (widget.goal.targetDate != null)
+                            Text(
+                              'Target date: ${DateCodec.display(widget.goal.targetDate!)}',
+                            ),
+                        ],
                       ),
-                      const SizedBox(height: 8),
-                      Text('Target: ${Money.format(progress.target)}'),
-                      Text('Remaining: ${Money.format(progress.remaining)}'),
-                      SavingsProgressView(progress: progress),
-                      if (widget.goal.targetDate != null)
-                        Text(
-                          'Target date: ${DateCodec.display(widget.goal.targetDate!)}',
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: FilledButton.icon(
+                          onPressed: () =>
+                              _openMovement(EntryType.savingsDeposit),
+                          icon: const Icon(Icons.add),
+                          label: const Text('Deposit'),
                         ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () =>
+                              _openMovement(EntryType.savingsWithdrawal),
+                          icon: const Icon(Icons.remove),
+                          label: const Text('Withdraw'),
+                        ),
+                      ),
                     ],
                   ),
-                ),
-              ),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  Expanded(
-                    child: FilledButton.icon(
-                      onPressed: () => _openMovement(EntryType.savingsDeposit),
-                      icon: const Icon(Icons.add),
-                      label: const Text('Deposit'),
+                  const SizedBox(height: 8),
+                  for (final entry in history)
+                    Card(
+                      child: ListTile(
+                        title: Text(Money.format(entry.amount)),
+                        subtitle: Text(
+                          '${entry.type == EntryType.savingsDeposit ? 'Deposit' : 'Withdrawal'}'
+                          '  -  ${DateCodec.display(entry.date)}'
+                          '  ${TimeOfDay.fromDateTime(entry.date).format(context)}',
+                        ),
+                        trailing: PopupMenuButton<String>(
+                          onSelected: (value) {
+                            if (value == 'edit') {
+                              _openMovement(entry.type, initial: entry);
+                            } else if (value == 'delete') {
+                              _deleteMovement(entry);
+                            }
+                          },
+                          itemBuilder: (_) => const [
+                            PopupMenuItem(value: 'edit', child: Text('Edit')),
+                            PopupMenuItem(
+                              value: 'delete',
+                              child: Text('Delete'),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: () =>
-                          _openMovement(EntryType.savingsWithdrawal),
-                      icon: const Icon(Icons.remove),
-                      label: const Text('Withdraw'),
-                    ),
-                  ),
                 ],
-              ),
-              const SizedBox(height: 8),
-              for (final entry in history)
-                Card(
-                  child: ListTile(
-                    title: Text(Money.format(entry.amount)),
-                    subtitle: Text(
-                      '${entry.type == EntryType.savingsDeposit ? 'Deposit' : 'Withdrawal'}'
-                      '  -  ${DateCodec.display(entry.date)}'
-                      '  ${TimeOfDay.fromDateTime(entry.date).format(context)}',
-                    ),
-                    trailing: PopupMenuButton<String>(
-                      onSelected: (value) {
-                        if (value == 'edit') {
-                          _openMovement(entry.type, initial: entry);
-                        } else if (value == 'delete') {
-                          _deleteMovement(entry);
-                        }
-                      },
-                      itemBuilder: (_) => const [
-                        PopupMenuItem(value: 'edit', child: Text('Edit')),
-                        PopupMenuItem(value: 'delete', child: Text('Delete')),
-                      ],
-                    ),
-                  ),
-                ),
-            ],
-          );
-        },
-      ),
+              );
+            },
+          ),
     );
   }
 }
