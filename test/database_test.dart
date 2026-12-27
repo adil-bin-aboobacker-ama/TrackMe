@@ -1,9 +1,11 @@
 import 'package:fintrack/core/database/app_database.dart';
+import 'package:fintrack/data/models/calculations.dart';
 import 'package:fintrack/data/models/ledger_entry.dart';
 import 'package:fintrack/data/models/loan.dart';
 import 'package:fintrack/data/repositories/category_repository.dart';
 import 'package:fintrack/data/repositories/ledger_repository.dart';
 import 'package:fintrack/data/repositories/loan_repository.dart';
+import 'package:fintrack/data/repositories/savings_repository.dart';
 import 'package:fintrack/data/repositories/settings_repository.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -225,5 +227,74 @@ void main() {
     );
     expect(rows, hasLength(2));
     expect(rows.every((row) => row['deleted_at'] != null), isTrue);
+  });
+
+  test('savings opening deposit and withdrawals may go negative', () async {
+    final savings = SqliteSavingsRepository(db);
+    final goalId = await savings.add(
+      name: 'Emergency Fund',
+      targetAmount: 1000,
+      openingSaved: 200,
+    );
+
+    await savings.addMovement(
+      goalId: goalId,
+      type: EntryType.savingsWithdrawal,
+      amount: 500,
+      date: DateTime(2026, 12, 27),
+    );
+
+    final progress = SavingsProgress.from(1000, await savings.history(goalId));
+    expect(progress.saved, -300);
+    expect(progress.remaining, 1300);
+  });
+
+  test('editing and deleting savings movements updates history', () async {
+    final savings = SqliteSavingsRepository(db);
+    final goalId = await savings.add(
+      name: 'Travel',
+      targetAmount: 2000,
+      openingSaved: 0,
+    );
+    final movementId = await savings.addMovement(
+      goalId: goalId,
+      type: EntryType.savingsDeposit,
+      amount: 400,
+      date: DateTime(2026, 12, 27),
+    );
+    final movement = (await savings.history(goalId)).single;
+    await savings.updateMovement(
+      LedgerEntry(
+        id: movementId,
+        type: EntryType.savingsDeposit,
+        amount: 600,
+        date: movement.date,
+        savingsGoalId: goalId,
+        createdAt: movement.createdAt,
+      ),
+    );
+    expect((await savings.history(goalId)).single.amount, 600);
+
+    await savings.deleteMovement(movementId);
+    expect(await savings.history(goalId), isEmpty);
+  });
+
+  test('soft deleting a goal deletes its transaction history', () async {
+    final savings = SqliteSavingsRepository(db);
+    final goalId = await savings.add(
+      name: 'Laptop',
+      targetAmount: 5000,
+      openingSaved: 1000,
+    );
+    await savings.softDelete(goalId);
+
+    expect(await savings.list(), isEmpty);
+    final rows = await db.query(
+      'transactions',
+      where: 'savings_goal_id = ?',
+      whereArgs: [goalId],
+    );
+    expect(rows, hasLength(1));
+    expect(rows.single['deleted_at'], isNotNull);
   });
 }

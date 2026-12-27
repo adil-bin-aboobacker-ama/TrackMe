@@ -5,6 +5,7 @@ import '../../data/models/loan.dart';
 import '../expenses/expense_screen.dart';
 import '../income/income_screen.dart';
 import '../loans/loan_screen.dart';
+import '../savings/savings_screen.dart';
 import '../settings/settings_screen.dart';
 
 enum AppSection {
@@ -65,8 +66,8 @@ class _HomeShellState extends State<HomeShell> {
         AppSection.receivables => const LoanScreen(kind: LoanKind.receivable),
         AppSection.payables => const LoanScreen(kind: LoanKind.payable),
         AppSection.settings => const SettingsScreen(),
+        AppSection.savings => const SavingsScreen(),
         AppSection.home ||
-        AppSection.savings ||
         AppSection.history ||
         AppSection.reports => EmptyState(
           icon: _section.icon,

@@ -22,9 +22,10 @@ Built:
 - Database schema v1, calculations and validation
 - Expenses and income, with category management
 - Receivables and payables, with repayments
+- Savings goals, with deposits, withdrawals and history
 - Unit, database and widget tests; GitHub Actions build
 
-Not built (screens show "not built yet"): Home dashboard, Savings, History,
+Not built (screens show "not built yet"): Home dashboard, History,
 Reports, Recently Deleted, Clear All Data, notifications, backup and restore,
 app icon.
 
