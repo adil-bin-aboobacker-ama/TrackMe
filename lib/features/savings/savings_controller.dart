@@ -1,7 +1,14 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../data/models/ledger_entry.dart';
 import '../../data/models/savings_goal.dart';
 import '../../data/repositories/savings_repository.dart';
+
+/// History of one goal. Invalidate it after changing a deposit or withdrawal.
+final savingsHistoryProvider = FutureProvider.autoDispose
+    .family<List<LedgerEntry>, int>(
+      (ref, goalId) => ref.watch(savingsRepositoryProvider).history(goalId),
+    );
 
 final savingsGoalsProvider =
     AsyncNotifierProvider<SavingsGoalsController, List<SavingsGoal>>(

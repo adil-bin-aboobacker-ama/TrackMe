@@ -11,6 +11,7 @@ import '../../shared/widgets/empty_state.dart';
 import 'movement_editor.dart';
 import 'savings_controller.dart';
 import 'savings_goal_editor.dart';
+import 'savings_progress_view.dart';
 
 class SavingsScreen extends ConsumerWidget {
   const SavingsScreen({super.key});
@@ -123,19 +124,28 @@ class SavingsScreen extends ConsumerWidget {
             itemCount: items.length,
             itemBuilder: (context, index) {
               final goal = items[index];
-              return FutureBuilder<List<LedgerEntry>>(
-                future: ref.read(savingsRepositoryProvider).history(goal.id),
-                builder: (context, snapshot) {
+              return Consumer(
+                builder: (_, watchRef, _) {
+                  final history = watchRef
+                      .watch(savingsHistoryProvider(goal.id))
+                      .value;
                   final progress = SavingsProgress.from(
                     goal.targetAmount,
-                    snapshot.data ?? const <LedgerEntry>[],
+                    history ?? const <LedgerEntry>[],
                   );
                   return Card(
                     child: ListTile(
                       title: Text(goal.name),
-                      subtitle: Text(
-                        'Saved ${Money.format(progress.saved)}'
-                        '  -  Target ${Money.format(goal.targetAmount)}',
+                      subtitle: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Saved ${Money.format(progress.saved)}'
+                            '  -  Target ${Money.format(goal.targetAmount)}',
+                          ),
+                          if (history != null)
+                            SavingsProgressView(progress: progress),
+                        ],
                       ),
                       trailing: PopupMenuButton<String>(
                         onSelected: (value) {
@@ -189,17 +199,8 @@ class SavingsGoalDetailScreen extends ConsumerStatefulWidget {
 
 class _SavingsGoalDetailScreenState
     extends ConsumerState<SavingsGoalDetailScreen> {
-  late Future<List<LedgerEntry>> _history;
-
-  @override
-  void initState() {
-    super.initState();
-    _reload();
-  }
-
-  void _reload() {
-    _history = ref.read(savingsRepositoryProvider).history(widget.goal.id);
-  }
+  void _reload() =>
+      ref.invalidate(savingsHistoryProvider(widget.goal.id));
 
   Future<void> _openMovement(EntryType type, {LedgerEntry? initial}) async {
     await Navigator.push(
@@ -207,6 +208,9 @@ class _SavingsGoalDetailScreenState
       MaterialPageRoute(
         builder: (_) => SavingsMovementEditor(
           type: type,
+          goalId: widget.goal.id,
+          existing:
+              ref.read(savingsHistoryProvider(widget.goal.id)).value ?? const [],
           initial: initial,
           onSave: (amount, date) async {
             try {
@@ -223,14 +227,7 @@ class _SavingsGoalDetailScreenState
                 await ref
                     .read(savingsRepositoryProvider)
                     .updateMovement(
-                      LedgerEntry(
-                        id: initial.id,
-                        type: type,
-                        amount: amount,
-                        date: date,
-                        savingsGoalId: widget.goal.id,
-                        createdAt: initial.createdAt,
-                      ),
+                      initial.copyWith(amount: amount, date: date),
                     );
               }
               return true;
@@ -241,7 +238,7 @@ class _SavingsGoalDetailScreenState
         ),
       ),
     );
-    setState(_reload);
+    if (mounted) _reload();
   }
 
   Future<void> _deleteMovement(LedgerEntry entry) async {
@@ -265,21 +262,27 @@ class _SavingsGoalDetailScreenState
       ),
     );
     if (confirmed != true) return;
-    await ref.read(savingsRepositoryProvider).deleteMovement(entry.id!);
-    setState(_reload);
+    try {
+      await ref.read(savingsRepositoryProvider).deleteMovement(entry.id!);
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Could not delete')));
+      return;
+    }
+    if (mounted) _reload();
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: Text(widget.goal.name)),
-      body: FutureBuilder<List<LedgerEntry>>(
-        future: _history,
-        builder: (context, snapshot) {
-          if (!snapshot.hasData) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          final history = snapshot.data!;
+      body: ref.watch(savingsHistoryProvider(widget.goal.id)).when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (error, stackTrace) =>
+            const Center(child: Text('Could not load the history')),
+        data: (history) {
           final progress = SavingsProgress.from(
             widget.goal.targetAmount,
             history,
@@ -300,11 +303,7 @@ class _SavingsGoalDetailScreenState
                       const SizedBox(height: 8),
                       Text('Target: ${Money.format(progress.target)}'),
                       Text('Remaining: ${Money.format(progress.remaining)}'),
-                      Text(
-                        progress.isCompleted
-                            ? 'Status: Completed'
-                            : 'Status: Ongoing',
-                      ),
+                      SavingsProgressView(progress: progress),
                       if (widget.goal.targetDate != null)
                         Text(
                           'Target date: ${DateCodec.display(widget.goal.targetDate!)}',
@@ -341,7 +340,8 @@ class _SavingsGoalDetailScreenState
                     title: Text(Money.format(entry.amount)),
                     subtitle: Text(
                       '${entry.type == EntryType.savingsDeposit ? 'Deposit' : 'Withdrawal'}'
-                      '  -  ${DateCodec.display(entry.date)}',
+                      '  -  ${DateCodec.display(entry.date)}'
+                      '  ${TimeOfDay.fromDateTime(entry.date).format(context)}',
                     ),
                     trailing: PopupMenuButton<String>(
                       onSelected: (value) {

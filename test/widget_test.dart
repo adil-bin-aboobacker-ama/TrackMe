@@ -256,7 +256,7 @@ class MemorySavings implements SavingsRepository {
 
   @override
   Future<List<LedgerEntry>> history(int goalId) async =>
-      histories[goalId] ?? [];
+      List.of(histories[goalId] ?? []);
 
   @override
   Future<List<SavingsGoal>> list() async => goals;
@@ -412,4 +412,49 @@ void main() {
     expect(savings.goals, hasLength(1));
     expect(savings.goals.single.name, 'Emergency Fund');
   });
+
+  testWidgets('deposit updates the list and warns about duplicates', (
+    tester,
+  ) async {
+    final savings = MemorySavings();
+    final goalId = await savings.add(
+      name: 'Trip',
+      targetAmount: 1000,
+      openingSaved: 0,
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [savingsRepositoryProvider.overrideWithValue(savings)],
+        child: const FinTrackApp(),
+      ),
+    );
+    await tester.tap(find.byTooltip('Open navigation menu'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Savings'));
+    await tester.tap(find.text('Savings'));
+    await tester.pumpAndSettle();
+    expect(find.text('0%  -  Ongoing'), findsOneWidget);
+
+    await tester.tap(find.text('Trip'));
+    await tester.pumpAndSettle();
+    Future<void> deposit() async {
+      await tester.tap(find.text('Deposit'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextFormField), '500');
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+    }
+
+    await deposit();
+    await deposit();
+    expect(find.text('Possible duplicate'), findsOneWidget);
+    await tester.tap(find.text('Save anyway'));
+    await tester.pumpAndSettle();
+    expect(await savings.history(goalId), hasLength(2));
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('100%  -  Completed'), findsOneWidget);
+  });
+
 }
