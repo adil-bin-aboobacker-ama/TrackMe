@@ -9,8 +9,7 @@ class AppDatabase {
 
   static Future<Database> open({DatabaseFactory? factory, String? path}) async {
     final dbFactory = factory ?? databaseFactory;
-    final dbPath =
-        path ?? '${await dbFactory.getDatabasesPath()}/$fileName';
+    final dbPath = path ?? '${await dbFactory.getDatabasesPath()}/$fileName';
     return dbFactory.openDatabase(
       dbPath,
       options: OpenDatabaseOptions(
@@ -102,16 +101,20 @@ class AppDatabase {
       'savings_goal_id',
       'deleted_at',
     ]) {
-      batch.execute(
-          'CREATE INDEX idx_tx_$column ON transactions($column)');
+      batch.execute('CREATE INDEX idx_tx_$column ON transactions($column)');
     }
-    batch.execute('''CREATE UNIQUE INDEX idx_one_lent ON transactions(receivable_id)
-      WHERE type = 'money_lent' ''');
-    batch.execute('''CREATE UNIQUE INDEX idx_one_borrowed ON transactions(payable_id)
-      WHERE type = 'money_borrowed' ''');
+    batch.execute(
+      '''CREATE UNIQUE INDEX idx_one_lent ON transactions(receivable_id)
+      WHERE type = 'money_lent' ''',
+    );
+    batch.execute(
+      '''CREATE UNIQUE INDEX idx_one_borrowed ON transactions(payable_id)
+      WHERE type = 'money_borrowed' ''',
+    );
 
     batch.execute(
-        'CREATE TABLE app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)');
+      'CREATE TABLE app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)',
+    );
     batch.execute('''
       CREATE TABLE dashboard_settings (
         section TEXT PRIMARY KEY,

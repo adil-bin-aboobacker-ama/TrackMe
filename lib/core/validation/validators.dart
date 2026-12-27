@@ -22,6 +22,6 @@ class Validators {
   /// Returns an error if [date] is later than [now].
   static String? notFuture(DateTime date, {DateTime? now}) =>
       date.isAfter(now ?? DateTime.now())
-          ? 'Future dates are not allowed'
-          : null;
+      ? 'Future dates are not allowed'
+      : null;
 }

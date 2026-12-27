@@ -25,8 +25,9 @@ class SettingsScreen extends ConsumerWidget {
             trailing: entry.key == selected ? const Icon(Icons.check) : null,
             onTap: () async {
               final messenger = ScaffoldMessenger.of(context);
-              final saved =
-                  await ref.read(themeModeProvider.notifier).set(entry.key);
+              final saved = await ref
+                  .read(themeModeProvider.notifier)
+                  .set(entry.key);
               if (!saved) {
                 messenger.showSnackBar(
                   const SnackBar(content: Text('Could not save the theme')),

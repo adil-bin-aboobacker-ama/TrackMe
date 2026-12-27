@@ -4,9 +4,9 @@ class DateRange {
 
   /// One calendar day.
   factory DateRange.day(DateTime d) => DateRange(
-        DateTime(d.year, d.month, d.day),
-        DateTime(d.year, d.month, d.day + 1),
-      );
+    DateTime(d.year, d.month, d.day),
+    DateTime(d.year, d.month, d.day + 1),
+  );
 
   /// Monday to Sunday.
   factory DateRange.week(DateTime d) {

@@ -11,14 +11,13 @@ LedgerEntry entry(
   DateTime? date,
   int? categoryId,
   DateTime? deletedAt,
-}) =>
-    LedgerEntry(
-      type: type,
-      amount: amount,
-      date: date ?? DateTime(2026, 12, 15, 10),
-      categoryId: categoryId,
-      deletedAt: deletedAt,
-    );
+}) => LedgerEntry(
+  type: type,
+  amount: amount,
+  date: date ?? DateTime(2026, 12, 15, 10),
+  categoryId: categoryId,
+  deletedAt: deletedAt,
+);
 
 void main() {
   final december = DateRange.month(DateTime(2026, 12, 15));
@@ -41,10 +40,7 @@ void main() {
     });
 
     test('refuses to overflow', () {
-      expect(
-        () => Money.add(9223372036854775807, 1),
-        throwsStateError,
-      );
+      expect(() => Money.add(9223372036854775807, 1), throwsStateError);
     });
   });
 
@@ -74,10 +70,9 @@ void main() {
     });
 
     test('ignores deleted entries', () {
-      final flow = CashFlow.of(
-        [entry(EntryType.expense, 5, deletedAt: DateTime(2026, 12, 16))],
-        december,
-      );
+      final flow = CashFlow.of([
+        entry(EntryType.expense, 5, deletedAt: DateTime(2026, 12, 16)),
+      ], december);
       expect(flow.expense, 0);
     });
 
@@ -110,16 +105,17 @@ void main() {
     test('month and year boundaries', () {
       expect(DateRange.month(DateTime(2028, 2, 10)).end, DateTime(2028, 3));
       expect(december.end, DateTime(2027));
-      expect(DateRange.year(DateTime(2026, 6)).contains(DateTime(2027)),
-          isFalse);
+      expect(
+        DateRange.year(DateTime(2026, 6)).contains(DateTime(2027)),
+        isFalse,
+      );
     });
   });
 
   test('loan balance and status follow repayments', () {
-    LoanBalance balance(List<int> paid) => LoanBalance.from(
-          1000,
-          [for (final a in paid) entry(EntryType.receivableRepayment, a)],
-        );
+    LoanBalance balance(List<int> paid) => LoanBalance.from(1000, [
+      for (final a in paid) entry(EntryType.receivableRepayment, a),
+    ]);
     expect(balance([]).status, RepaymentStatus.pending);
     expect(balance([400]).status, RepaymentStatus.partiallyPaid);
     expect(balance([400]).outstanding, 600);

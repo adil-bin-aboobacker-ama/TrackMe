@@ -12,13 +12,14 @@ final settingsRepositoryProvider = Provider<SettingsRepository>(
 /// Theme read from storage before the first frame, so there is no flash.
 final initialThemeModeProvider = Provider<ThemeMode>((ref) => ThemeMode.system);
 
-final themeModeProvider =
-    NotifierProvider<ThemeModeController, ThemeMode>(ThemeModeController.new);
+final themeModeProvider = NotifierProvider<ThemeModeController, ThemeMode>(
+  ThemeModeController.new,
+);
 
 ThemeMode themeModeFromName(String? name) => ThemeMode.values.firstWhere(
-      (m) => m.name == name,
-      orElse: () => ThemeMode.system,
-    );
+  (m) => m.name == name,
+  orElse: () => ThemeMode.system,
+);
 
 class ThemeModeController extends Notifier<ThemeMode> {
   @override
