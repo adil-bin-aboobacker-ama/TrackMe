@@ -17,19 +17,18 @@ instead of guessing, and update this file when behaviour changes.
 
 ## Current status
 
-Done:
-- Light, dark and system themes, saved in `app_settings`
-- Navigation drawer shell (`lib/features/dashboard/home_shell.dart`)
-- Database schema v1 with default categories
-- Calculations: cash flow, expense breakdown, loan balance, savings progress,
-  duplicate detection, date ranges, amount and future-date validation
-- Unit, database and one widget test; GitHub Actions build
+Built:
+- Themes (saved) and navigation drawer
+- Database schema v1, calculations and validation
+- Expenses and income, with category management
+- Receivables and payables, with repayments
+- Unit, database and widget tests; GitHub Actions build
 
-Not built (screens show "not built yet"): Home dashboard, Expenses, Income,
-Receivables, Payables, Savings, History, Reports, category management,
-Recently Deleted, Clear All Data, notifications, backup and restore, app icon.
+Not built (screens show "not built yet"): Home dashboard, Savings, History,
+Reports, Recently Deleted, Clear All Data, notifications, backup and restore,
+app icon.
 
-`android/` is generated with `flutter create` and may not be committed yet.
+Built features have not yet been reviewed against every requirement below.
 
 ## Code layout
 
