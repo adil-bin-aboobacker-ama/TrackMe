@@ -205,6 +205,8 @@ class MemoryLoans implements LoanRepository {
       all.where((loan) => loanIds.contains(loan.id)).toList(),
       histories,
     ).single;
+    // Like the database, stamp every part of one payment the same.
+    final createdAt = DateTime.now();
     for (final (loanId, part) in person.allocate(amount)) {
       await addRepayment(
         kind,
@@ -217,6 +219,7 @@ class MemoryLoans implements LoanRepository {
           date: date,
           receivableId: kind == LoanKind.receivable ? loanId : null,
           payableId: kind == LoanKind.payable ? loanId : null,
+          createdAt: createdAt,
         ),
       );
     }
