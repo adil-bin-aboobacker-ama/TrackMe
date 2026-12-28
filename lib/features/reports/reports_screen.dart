@@ -11,6 +11,7 @@ import '../../data/repositories/category_repository.dart';
 import '../../data/repositories/ledger_repository.dart';
 import '../../data/repositories/loan_repository.dart';
 import '../../data/repositories/savings_repository.dart';
+import '../../shared/widgets/ui.dart';
 
 class ReportsScreen extends ConsumerWidget {
   const ReportsScreen({super.key});
@@ -24,9 +25,11 @@ class ReportsScreen extends ConsumerWidget {
       length: 4,
       child: Scaffold(
         appBar: AppBar(
+          leading: const AppMenuButton(),
           title: const Text('Reports'),
           bottom: const TabBar(
             isScrollable: true,
+            tabAlignment: TabAlignment.start,
             tabs: [
               Tab(text: 'Expenses'),
               Tab(text: 'Income vs expense'),
@@ -133,23 +136,20 @@ class _ExpenseReport extends StatelessWidget {
                     for (final category in categories)
                       category.id: category.name,
                   };
+                  final rows = breakdown.entries.toList()
+                    ..sort((a, b) => b.value.compareTo(a.value));
                   return Card(
                     child: Padding(
                       padding: const EdgeInsets.all(16),
                       child: Column(
                         children: [
-                          for (final entry in breakdown.entries)
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Text(
-                                  entry.key.categoryId == null
-                                      ? entry.key.type.code
-                                      : names[entry.key.categoryId] ??
-                                            'Category',
-                                ),
-                                Text(Money.format(entry.value)),
-                              ],
+                          for (final row in rows)
+                            _BarRow(
+                              label: row.key.categoryId == null
+                                  ? row.key.type.label
+                                  : names[row.key.categoryId] ?? 'Category',
+                              value: row.value,
+                              max: rows.first.value,
                             ),
                         ],
                       ),
@@ -181,6 +181,15 @@ class _CashFlowReport extends StatelessWidget {
           for (var offset = 5; offset >= 0; offset--)
             DateTime(now.year, now.month - offset),
         ];
+        final flows = {
+          for (final month in months)
+            month: CashFlow.of(items, DateRange.month(month)),
+        };
+        var largest = 1;
+        for (final flow in flows.values) {
+          if (flow.income > largest) largest = flow.income;
+          if (flow.expense > largest) largest = flow.expense;
+        }
         return ListView(
           padding: const EdgeInsets.all(16),
           children: [
@@ -189,26 +198,29 @@ class _CashFlowReport extends StatelessWidget {
               style: Theme.of(context).textTheme.titleMedium,
             ),
             const SizedBox(height: 8),
-            for (final month in months)
+            for (final month in flows.entries)
               Card(
                 child: Padding(
                   padding: const EdgeInsets.all(16),
-                  child: Builder(
-                    builder: (context) {
-                      final flow = CashFlow.of(items, DateRange.month(month));
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            DateFormat('MMMM yyyy').format(month),
-                            style: Theme.of(context).textTheme.titleSmall,
-                          ),
-                          const SizedBox(height: 6),
-                          Text('Income: ${Money.format(flow.income)}'),
-                          Text('Expense: ${Money.format(flow.expense)}'),
-                        ],
-                      );
-                    },
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        DateFormat('MMMM yyyy').format(month.key),
+                        style: const TextStyle(fontWeight: FontWeight.w800),
+                      ),
+                      _BarRow(
+                        label: 'Income',
+                        value: month.value.income,
+                        max: largest,
+                        color: const Color(0xFF26A69A),
+                      ),
+                      _BarRow(
+                        label: 'Expense',
+                        value: month.value.expense,
+                        max: largest,
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -322,4 +334,42 @@ class _ReportCard extends StatelessWidget {
       ),
     );
   }
+}
+
+class _BarRow extends StatelessWidget {
+  const _BarRow({
+    required this.label,
+    required this.value,
+    required this.max,
+    this.color,
+  });
+
+  final String label;
+  final int value;
+  final int max;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 10),
+    child: Column(
+      children: [
+        Row(
+          children: [
+            Expanded(child: Text(label)),
+            Text(
+              Money.format(value),
+              style: const TextStyle(fontWeight: FontWeight.w700),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        ProgressBar(
+          value: max <= 0 ? 0 : value / max,
+          color: color,
+          height: 6,
+        ),
+      ],
+    ),
+  );
 }

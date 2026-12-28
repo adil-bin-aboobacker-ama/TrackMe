@@ -152,6 +152,7 @@ class _LedgerEntryEditorState extends ConsumerState<LedgerEntryEditor> {
             TextFormField(
               controller: _amount,
               keyboardType: TextInputType.number,
+              style: const TextStyle(fontSize: 32, fontWeight: FontWeight.w800),
               decoration: const InputDecoration(
                 labelText: 'Amount',
                 prefixText: '₹ ',

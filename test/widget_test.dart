@@ -432,7 +432,7 @@ void main() {
 
     expect(ledger.entries, hasLength(1));
     expect(ledger.entries.single.amount, 500);
-    expect(find.text('₹500'), findsOneWidget);
+    expect(find.text('₹500'), findsWidgets);
   });
 
   testWidgets('opens Receivables and creates a loan', (tester) async {
@@ -648,7 +648,7 @@ void main() {
     await tester.ensureVisible(find.text('Savings'));
     await tester.tap(find.text('Savings'));
     await tester.pumpAndSettle();
-    expect(find.text('0%  -  Ongoing'), findsOneWidget);
+    expect(find.text('0% · Ongoing'), findsOneWidget);
 
     await tester.tap(find.text('Trip'));
     await tester.pumpAndSettle();
@@ -669,7 +669,7 @@ void main() {
 
     await tester.pageBack();
     await tester.pumpAndSettle();
-    expect(find.text('100%  -  Completed'), findsOneWidget);
+    expect(find.text('100% · Completed'), findsOneWidget);
   });
 
   testWidgets('Home refreshes and an archived category can be edited', (

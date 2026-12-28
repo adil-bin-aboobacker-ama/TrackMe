@@ -8,6 +8,7 @@ import '../../data/models/ledger_entry.dart';
 import '../../data/models/savings_goal.dart';
 import '../../data/repositories/savings_repository.dart';
 import '../../shared/widgets/empty_state.dart';
+import '../../shared/widgets/ui.dart';
 import 'movement_editor.dart';
 import 'savings_controller.dart';
 import 'savings_goal_editor.dart';
@@ -98,11 +99,11 @@ class SavingsScreen extends ConsumerWidget {
     final goals = ref.watch(savingsGoalsProvider);
     return Scaffold(
       appBar: AppBar(
+        leading: const AppMenuButton(),
         title: const Text('Savings'),
         actions: [
-          IconButton(
+          AddButton(
             tooltip: 'Add savings goal',
-            icon: const Icon(Icons.add),
             onPressed: goals.value == null
                 ? null
                 : () => _openGoalEditor(context, ref),
@@ -134,20 +135,30 @@ class SavingsScreen extends ConsumerWidget {
                     history ?? const <LedgerEntry>[],
                   );
                   return Card(
-                    child: ListTile(
-                      title: Text(goal.name),
-                      subtitle: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Saved ${Money.format(progress.saved)}'
-                            '  -  Target ${Money.format(goal.targetAmount)}',
-                          ),
-                          if (history != null)
-                            SavingsProgressView(progress: progress),
-                        ],
+                    child: InkWell(
+                      onTap: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => SavingsGoalDetailScreen(goal: goal),
+                        ),
                       ),
-                      trailing: PopupMenuButton<String>(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(18, 10, 4, 12),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    goal.name,
+                                    style: const TextStyle(
+                                      fontSize: 17,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                ),
+                  PopupMenuButton<String>(
                         onSelected: (value) {
                           if (value == 'edit') {
                             _openGoalEditor(context, ref, initial: goal);
@@ -169,10 +180,32 @@ class SavingsScreen extends ConsumerWidget {
                           PopupMenuItem(value: 'delete', child: Text('Delete')),
                         ],
                       ),
-                      onTap: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => SavingsGoalDetailScreen(goal: goal),
+                              ],
+                            ),
+                            Padding(
+                              padding: const EdgeInsets.only(right: 14),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  AnimatedAmount(
+                                    progress.saved,
+                                    style: TextStyle(
+                                      fontSize: 28,
+                                      fontWeight: FontWeight.w800,
+                                      color: Theme.of(
+                                        context,
+                                      ).colorScheme.onSurface,
+                                    ),
+                                  ),
+                                  Text(
+                                    'of ${Money.format(goal.targetAmount)}',
+                                  ),
+                                  if (history != null)
+                                    SavingsProgressView(progress: progress),
+                                ],
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ),
@@ -290,34 +323,28 @@ class _SavingsGoalDetailScreenState
                 history,
               );
               return ListView(
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.only(bottom: 24),
                 children: [
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
+                  HeroCard(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        HeroAmount(label: 'Saved', value: progress.saved),
+                        const SizedBox(height: 8),
+                        Text('Target: ${Money.format(progress.target)}'),
+                        Text('Remaining: ${Money.format(progress.remaining)}'),
+                        SavingsProgressView(progress: progress),
+                        if (widget.goal.targetDate != null)
                           Text(
-                            'Saved: ${Money.format(progress.saved)}',
-                            style: Theme.of(context).textTheme.titleMedium,
+                            'Target date: ${DateCodec.display(widget.goal.targetDate!)}',
                           ),
-                          const SizedBox(height: 8),
-                          Text('Target: ${Money.format(progress.target)}'),
-                          Text(
-                            'Remaining: ${Money.format(progress.remaining)}',
-                          ),
-                          SavingsProgressView(progress: progress),
-                          if (widget.goal.targetDate != null)
-                            Text(
-                              'Target date: ${DateCodec.display(widget.goal.targetDate!)}',
-                            ),
-                        ],
-                      ),
+                      ],
                     ),
                   ),
                   const SizedBox(height: 8),
-                  Row(
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: Row(
                     children: [
                       Expanded(
                         child: FilledButton.icon(
@@ -337,18 +364,18 @@ class _SavingsGoalDetailScreenState
                         ),
                       ),
                     ],
+                    ),
                   ),
                   const SizedBox(height: 8),
                   for (final entry in history)
-                    Card(
-                      child: ListTile(
-                        title: Text(Money.format(entry.amount)),
-                        subtitle: Text(
-                          '${entry.type == EntryType.savingsDeposit ? 'Deposit' : 'Withdrawal'}'
-                          '  -  ${DateCodec.display(entry.date)}'
-                          '  ${TimeOfDay.fromDateTime(entry.date).format(context)}',
-                        ),
-                        trailing: PopupMenuButton<String>(
+                    EntryTile(
+                      icon: entryTypeIcon(entry.type),
+                      title: entry.type.label,
+                      subtitle:
+                          '${DateCodec.display(entry.date)}  '
+                          '${TimeOfDay.fromDateTime(entry.date).format(context)}',
+                      amount: Money.format(entry.amount),
+                      menu: PopupMenuButton<String>(
                           onSelected: (value) {
                             if (value == 'edit') {
                               _openMovement(entry.type, initial: entry);
@@ -364,7 +391,6 @@ class _SavingsGoalDetailScreenState
                             ),
                           ],
                         ),
-                      ),
                     ),
                 ],
               );

@@ -1,9 +1,11 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/utils/date_ranges.dart';
+import '../../core/utils/money.dart';
 import '../../data/models/calculations.dart';
 import '../../data/models/ledger_entry.dart';
 import '../../data/models/loan.dart';
+import '../../data/repositories/category_repository.dart';
 import '../../data/repositories/ledger_repository.dart';
 import '../../data/repositories/loan_repository.dart';
 import '../../data/repositories/savings_repository.dart';
@@ -32,6 +34,9 @@ class DashboardData {
     required this.payableOutstanding,
     required this.savingsSaved,
     required this.recent,
+    this.savingsTarget = 0,
+    this.categoryNames = const {},
+    this.entryNames = const {},
   });
 
   final List<LedgerEntry> entries;
@@ -41,6 +46,11 @@ class DashboardData {
   final int payableOutstanding;
   final int savingsSaved;
   final List<LedgerEntry> recent;
+  final int savingsTarget;
+  final Map<int, String> categoryNames;
+
+  /// Person or goal name for loan and savings entries, by entry id.
+  final Map<int, String> entryNames;
 }
 
 final dashboardProvider = FutureProvider.autoDispose<DashboardData>((ref) async {
@@ -54,12 +64,20 @@ final dashboardProvider = FutureProvider.autoDispose<DashboardData>((ref) async 
     DateRange.day(DateTime.now()),
   ).expense;
 
+  final entryNames = <int, String>{};
+  void name(Iterable<LedgerEntry> items, String value) {
+    for (final entry in items) {
+      if (entry.id != null) entryNames[entry.id!] = value;
+    }
+  }
+
   var receivableOutstanding = 0;
   for (final loan in await loanRepository.list(LoanKind.receivable)) {
     final repayments = await loanRepository.repayments(
       LoanKind.receivable,
       loan.id,
     );
+    name([loan.originalEntry, ...repayments], loan.personName);
     receivableOutstanding += LoanBalance.from(
       loan.original,
       repayments,
@@ -72,6 +90,7 @@ final dashboardProvider = FutureProvider.autoDispose<DashboardData>((ref) async 
       LoanKind.payable,
       loan.id,
     );
+    name([loan.originalEntry, ...repayments], loan.personName);
     payableOutstanding += LoanBalance.from(
       loan.original,
       repayments,
@@ -79,15 +98,19 @@ final dashboardProvider = FutureProvider.autoDispose<DashboardData>((ref) async 
   }
 
   var savingsSaved = 0;
+  var savingsTarget = 0;
   for (final goal in await savingsRepository.list()) {
-    final progress = SavingsProgress.from(
-      goal.targetAmount,
-      await savingsRepository.history(goal.id),
-    );
+    final history = await savingsRepository.history(goal.id);
+    name(history, goal.name);
+    final progress = SavingsProgress.from(goal.targetAmount, history);
+    savingsTarget = Money.add(savingsTarget, goal.targetAmount);
     savingsSaved += progress.saved;
   }
 
   final recent = entries.where((entry) => !entry.isDeleted).take(5).toList();
+  final categories = await ref
+      .read(categoryRepositoryProvider)
+      .list(includeArchived: true);
   return DashboardData(
     entries: entries,
     flow: flow,
@@ -96,5 +119,8 @@ final dashboardProvider = FutureProvider.autoDispose<DashboardData>((ref) async 
     payableOutstanding: payableOutstanding,
     savingsSaved: savingsSaved,
     recent: recent,
+    savingsTarget: savingsTarget,
+    categoryNames: {for (final c in categories) c.id: c.name},
+    entryNames: entryNames,
   );
 });
