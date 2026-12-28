@@ -151,7 +151,13 @@ class _DashboardBody extends ConsumerWidget {
                       value: data.flow.expense,
                     ),
                     const SizedBox(height: 14),
-                    _HeroStat(label: 'Received', value: data.flow.income),
+                    SizedBox(
+                      width: double.infinity,
+                      child: _HeroStat(
+                        label: 'Received',
+                        value: data.flow.income,
+                      ),
+                    ),
                   ],
                 ),
               ),

@@ -311,14 +311,14 @@ class _FilterSheetState extends State<_FilterSheet> {
                 onChanged: (value) =>
                     setState(() => _draft = _draft.withPeriod(value)),
               ),
-              Align(
-                child: ChoiceChip(
-                  label: const Text('All time'),
-                  selected: _draft.period == null,
-                  onSelected: (_) =>
-                      setState(() => _draft = _draft.withPeriod(null)),
+              if (_draft.period != null)
+                Align(
+                  child: ActionChip(
+                    label: const Text('All time'),
+                    onPressed: () =>
+                        setState(() => _draft = _draft.withPeriod(null)),
+                  ),
                 ),
-              ),
               _dropdown<int>(
                 label: 'Category',
                 value: _draft.categoryId,
