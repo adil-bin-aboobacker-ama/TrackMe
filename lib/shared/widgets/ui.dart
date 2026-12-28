@@ -82,26 +82,30 @@ class AppMenuButton extends StatelessWidget {
   );
 }
 
-/// The "+ Add" pill shown in list screen app bars.
+/// The round "+" button at the bottom right of list screens.
 class AddButton extends StatelessWidget {
   const AddButton({super.key, required this.tooltip, required this.onPressed});
+
+  /// Space lists leave at the bottom so the button never covers the last row.
+  static const double clearance = 96;
 
   final String tooltip;
   final VoidCallback? onPressed;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(right: 12),
-    child: Tooltip(
-      message: tooltip,
-      child: FilledButton.icon(
-        onPressed: onPressed,
-        style: FilledButton.styleFrom(minimumSize: const Size(64, 44)),
-        icon: const Icon(Icons.add, size: 18),
-        label: const Text('Add'),
-      ),
-    ),
-  );
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return FloatingActionButton(
+      // No hero animation: two screens overlap briefly while switching.
+      heroTag: null,
+      tooltip: tooltip,
+      onPressed: onPressed,
+      backgroundColor: colors.primary,
+      foregroundColor: colors.onPrimary,
+      shape: const CircleBorder(),
+      child: const Icon(Icons.add, size: 28),
+    );
+  }
 }
 
 /// Counts up or down to [value] whenever it changes.
