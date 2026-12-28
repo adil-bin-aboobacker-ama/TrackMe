@@ -6,6 +6,7 @@ import '../../core/validation/validators.dart';
 import '../../data/models/calculations.dart';
 import '../../data/models/category.dart';
 import '../../data/models/ledger_entry.dart';
+import 'ui.dart';
 
 class LedgerEntryEditor extends ConsumerStatefulWidget {
   const LedgerEntryEditor({
@@ -24,6 +25,9 @@ class LedgerEntryEditor extends ConsumerStatefulWidget {
   final List<LedgerEntry> existingEntries;
   final LedgerEntry? initial;
   final Future<bool> Function(LedgerEntry entry) onSave;
+
+  /// Popped as the route result when the user taps delete while editing.
+  static const String deleteRequested = 'delete';
 
   @override
   ConsumerState<LedgerEntryEditor> createState() => _LedgerEntryEditorState();
@@ -143,67 +147,177 @@ class _LedgerEntryEditorState extends ConsumerState<LedgerEntryEditor> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(widget.title)),
+      appBar: AppBar(
+        title: Text(widget.title),
+        actions: [
+          if (widget.initial != null)
+            IconButton(
+              tooltip: 'Delete entry',
+              icon: const Icon(Icons.delete_outline),
+              onPressed: () =>
+                  Navigator.pop(context, LedgerEntryEditor.deleteRequested),
+            ),
+        ],
+      ),
       body: Form(
         key: _formKey,
-        child: ListView(
-          padding: const EdgeInsets.all(16),
+        child: Column(
           children: [
-            TextFormField(
-              controller: _amount,
-              keyboardType: TextInputType.number,
-              style: const TextStyle(fontSize: 32, fontWeight: FontWeight.w800),
-              decoration: const InputDecoration(
-                labelText: 'Amount',
-                prefixText: '₹ ',
-              ),
-              validator: Validators.amount,
-            ),
-            const SizedBox(height: 16),
-            DropdownButtonFormField<int>(
-              initialValue: _categoryId,
-              decoration: const InputDecoration(labelText: 'Category'),
-              items: _choices
-                  .map(
-                    (category) => DropdownMenuItem(
-                      value: category.id,
-                      child: Text(category.name),
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  TextFormField(
+                    controller: _amount,
+                    autofocus: widget.initial == null,
+                    keyboardType: TextInputType.number,
+                    style: const TextStyle(
+                      fontSize: 32,
+                      fontWeight: FontWeight.w800,
                     ),
-                  )
-                  .toList(),
-              onChanged: (value) => setState(() => _categoryId = value),
-              validator: (value) => value == null ? 'Choose a category' : null,
+                    decoration: const InputDecoration(
+                      labelText: 'Amount',
+                      prefixText: '₹ ',
+                    ),
+                    validator: Validators.amount,
+                  ),
+                  const SizedBox(height: 16),
+                  const Text(
+                    'Category',
+                    style: TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                  const SizedBox(height: 8),
+                  GridView.builder(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    padding: EdgeInsets.zero,
+                    gridDelegate:
+                        const SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: 3,
+                          mainAxisExtent: 92,
+                          mainAxisSpacing: 8,
+                          crossAxisSpacing: 8,
+                        ),
+                    itemCount: _choices.length,
+                    itemBuilder: (context, index) {
+                      final category = _choices[index];
+                      return _CategoryTile(
+                        name: category.name,
+                        selected: category.id == _categoryId,
+                        onTap: () =>
+                            setState(() => _categoryId = category.id),
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 16),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: _chooseDate,
+                          icon: const Icon(Icons.calendar_today_outlined),
+                          label: Text(DateCodec.display(_date)),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: _chooseTime,
+                          icon: const Icon(Icons.schedule_outlined),
+                          label: Text(_time.format(context)),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  TextFormField(
+                    controller: _notes,
+                    minLines: 2,
+                    maxLines: 4,
+                    decoration: const InputDecoration(
+                      labelText: 'Notes (optional)',
+                    ),
+                  ),
+                ],
+              ),
             ),
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: _chooseDate,
-                    icon: const Icon(Icons.calendar_today_outlined),
-                    label: Text(DateCodec.display(_date)),
+            // Pinned, so it stays in reach above the keyboard.
+            SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: FilledButton(
+                    onPressed: _save,
+                    child: const Text('Save'),
                   ),
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: _chooseTime,
-                    icon: const Icon(Icons.schedule_outlined),
-                    label: Text(_time.format(context)),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _CategoryTile extends StatelessWidget {
+  const _CategoryTile({
+    required this.name,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String name;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final base = categoryColor(name);
+    final accent = colors.brightness == Brightness.dark
+        ? Color.lerp(base, Colors.white, 0.45)!
+        : base;
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: Material(
+        color: selected
+            ? accent.withValues(alpha: 0.14)
+            : colors.surfaceContainerLow,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(
+            color: selected ? accent : colors.outlineVariant,
+            width: selected ? 2 : 1,
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(6),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(categoryIcon(name), color: accent),
+                const SizedBox(height: 4),
+                Text(
+                  name,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 12,
+                    height: 1.2,
+                    fontWeight: selected ? FontWeight.w800 : FontWeight.w500,
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 16),
-            TextFormField(
-              controller: _notes,
-              minLines: 2,
-              maxLines: 4,
-              decoration: const InputDecoration(labelText: 'Notes (optional)'),
-            ),
-            const SizedBox(height: 24),
-            FilledButton(onPressed: _save, child: const Text('Save')),
-          ],
+          ),
         ),
       ),
     );

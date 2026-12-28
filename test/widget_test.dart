@@ -1,4 +1,5 @@
 import 'package:fintrack/app.dart';
+import 'package:fintrack/shared/widgets/ui.dart';
 import 'package:fintrack/data/models/category.dart';
 import 'package:fintrack/data/models/calculations.dart';
 import 'package:fintrack/data/models/ledger_entry.dart';
@@ -359,6 +360,26 @@ class MemoryDeletion implements DeletionRepository {
   }
 }
 
+/// Restores entries into a [MemoryLedger], for Undo.
+class LedgerUndo extends MemoryDeletion {
+  LedgerUndo(this.ledger);
+
+  final MemoryLedger ledger;
+
+  @override
+  Future<void> restore(DeletedItem item) async {
+    final index = ledger.entries.indexWhere((entry) => entry.id == item.id);
+    final old = ledger.entries[index];
+    ledger.entries[index] = LedgerEntry(
+      id: old.id,
+      type: old.type,
+      amount: old.amount,
+      date: old.date,
+      categoryId: old.categoryId,
+    );
+  }
+}
+
 class MemoryBackup implements BackupRepository {
   @override
   Future<Map<String, Object?>> exportData() async => {
@@ -481,12 +502,14 @@ void main() {
     expect(find.text('Selected: Food & Dining'), findsOneWidget);
 
     final periodBefore = tester
-        .widget<Text>(find.byKey(const Key('dashboard-period-label')))
+        .widget<Text>(find.byKey(const Key('period-label')))
         .data;
-    await tester.tap(find.text('Week'));
+    await tester.tap(find.byKey(const Key('period-label')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('This week'));
     await tester.pumpAndSettle();
     final periodAfter = tester
-        .widget<Text>(find.byKey(const Key('dashboard-period-label')))
+        .widget<Text>(find.byKey(const Key('period-label')))
         .data;
     expect(periodAfter, isNot(periodBefore));
 
@@ -816,9 +839,7 @@ void main() {
     }
 
     await open('Expenses');
-    await tester.tap(find.byType(PopupMenuButton<String>));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Edit'));
+    await tester.tap(find.widgetWithText(EntryTile, 'Old'));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     expect(find.text('Old'), findsOneWidget);
@@ -827,5 +848,51 @@ void main() {
 
     await open('Home');
     expect(find.text('₹750'), findsWidgets);
+  });
+
+  testWidgets('steps back a month, deletes an entry and undoes it', (
+    tester,
+  ) async {
+    final ledger = MemoryLedger();
+    final now = DateTime.now();
+    await ledger.add(
+      LedgerEntry(
+        type: EntryType.expense,
+        amount: 321,
+        date: DateTime(now.year, now.month - 1, 15),
+        categoryId: 1,
+      ),
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          ledgerRepositoryProvider.overrideWithValue(ledger),
+          categoryRepositoryProvider.overrideWithValue(MemoryCategories()),
+          deletionRepositoryProvider.overrideWithValue(LedgerUndo(ledger)),
+        ],
+        child: const FinTrackApp(),
+      ),
+    );
+    await tester.tap(find.byTooltip('Open navigation menu'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Expenses'));
+    await tester.tap(find.text('Expenses'));
+    await tester.pumpAndSettle();
+    expect(find.text('No entries in this period.'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Previous period'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(EntryTile));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Delete entry'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
+    await tester.pumpAndSettle();
+    expect(ledger.entries.single.isDeleted, isTrue);
+
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+    expect(ledger.entries.single.isDeleted, isFalse);
+    expect(find.byType(EntryTile), findsOneWidget);
   });
 }

@@ -191,3 +191,9 @@ success and error states. Theme colours only, so dark mode keeps working.
 5. Dashboard and reports
 6. Recently Deleted and Clear All Data
 7. Backup and restore, notifications, app icon
+
+## Changes agreed after the original spec
+These override anything above.
+- A round "+" button at the bottom right adds entries on list screens.
+- List headings show Today, Yesterday, then "26 Dec"; other dates stay DD-MM-YYYY.
+- Home, Expenses and Income share one period control (lib/shared/period).

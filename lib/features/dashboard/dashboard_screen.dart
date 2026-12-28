@@ -1,49 +1,18 @@
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
 
-import '../../core/theme/app_theme.dart';
 import '../../core/utils/date_codec.dart';
-import '../../core/utils/date_ranges.dart';
 import '../../core/utils/money.dart';
+import '../../core/utils/period.dart';
 import '../../data/models/calculations.dart';
 import '../../data/models/ledger_entry.dart';
 import '../../data/repositories/dashboard_layout_repository.dart';
+import '../../shared/period/period_bar.dart';
+import '../../shared/period/period_provider.dart';
 import '../../shared/widgets/ui.dart';
 import 'dashboard_provider.dart';
 import 'section_provider.dart';
-
-enum _Period { day, week, month, year, custom }
-
-_Period _periodOf(DateRange range) {
-  if (range.end == DateRange.day(range.start).end) return _Period.day;
-  final week = DateRange.week(range.start);
-  if (range.start == week.start && range.end == week.end) return _Period.week;
-  final month = DateRange.month(range.start);
-  if (range.start == month.start && range.end == month.end) {
-    return _Period.month;
-  }
-  final year = DateRange.year(range.start);
-  if (range.start == year.start && range.end == year.end) return _Period.year;
-  return _Period.custom;
-}
-
-String _rangeLabel(DateRange range) {
-  final start = range.start;
-  final lastDay = range.end.subtract(const Duration(days: 1));
-  if (range.start == DateRange.month(start).start &&
-      range.end == DateRange.month(start).end) {
-    return DateFormat('MMMM yyyy').format(start);
-  }
-  if (range.start == DateRange.year(start).start &&
-      range.end == DateRange.year(start).end) {
-    return '${start.year}';
-  }
-  if (start == lastDay) return DateFormat('d MMM yyyy').format(start);
-  return '${DateFormat('d MMM yyyy').format(start)} – '
-      '${DateFormat('d MMM yyyy').format(lastDay)}';
-}
 
 class DashboardScreen extends ConsumerStatefulWidget {
   const DashboardScreen({super.key});
@@ -57,7 +26,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   Widget build(BuildContext context) {
     final data = ref.watch(dashboardProvider);
     final layout = ref.watch(dashboardLayoutProvider);
-    final range = ref.watch(dashboardPeriodProvider);
+    final period = ref.watch(periodProvider);
     return Scaffold(
       appBar: AppBar(
         leading: const AppMenuButton(),
@@ -70,11 +39,6 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             onPressed: layout.hasValue
                 ? () => _customizeDashboard(layout)
                 : null,
-          ),
-          IconButton(
-            tooltip: 'Choose date range',
-            icon: const Icon(Icons.calendar_month_outlined),
-            onPressed: _selectCustomRange,
           ),
         ],
       ),
@@ -91,44 +55,13 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             onRefresh: () => ref.refresh(dashboardProvider.future),
             child: _DashboardBody(
               data: dashboard,
-              range: range,
+              period: period,
               preferences: preferences,
             ),
           ),
         ),
       ),
     );
-  }
-
-  Future<void> _selectCustomRange() async {
-    final range = ref.read(dashboardPeriodProvider);
-    final selected = await showDateRangePicker(
-      context: context,
-      firstDate: DateTime(1900),
-      lastDate: DateTime(2100),
-      initialDateRange: DateTimeRange(
-        start: range.start,
-        end: range.end.subtract(const Duration(days: 1)),
-      ),
-    );
-    if (selected != null && mounted) {
-      ref
-          .read(dashboardPeriodProvider.notifier)
-          .set(
-            DateRange(
-              DateTime(
-                selected.start.year,
-                selected.start.month,
-                selected.start.day,
-              ),
-              DateTime(
-                selected.end.year,
-                selected.end.month,
-                selected.end.day + 1,
-              ),
-            ),
-          );
-    }
   }
 
   Future<void> _customizeDashboard(
@@ -165,21 +98,13 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
 class _DashboardBody extends ConsumerWidget {
   const _DashboardBody({
     required this.data,
-    required this.range,
+    required this.period,
     required this.preferences,
   });
 
   final DashboardData data;
-  final DateRange range;
+  final Period period;
   final List<DashboardSectionPreference> preferences;
-
-  String get _spentLabel => switch (_periodOf(range)) {
-    _Period.day => 'Spent today',
-    _Period.week => 'Spent this week',
-    _Period.month => 'Spent in ${DateFormat('MMMM').format(range.start)}',
-    _Period.year => 'Spent in ${range.start.year}',
-    _Period.custom => 'Spent in selected dates',
-  };
 
   String _title(LedgerEntry entry) =>
       data.categoryNames[entry.categoryId] ??
@@ -188,6 +113,7 @@ class _DashboardBody extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final range = period.range;
     void open(AppSection section) =>
         ref.read(sectionProvider.notifier).open(section);
     final totals = <String, int>{};
@@ -206,26 +132,24 @@ class _DashboardBody extends ConsumerWidget {
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.only(bottom: 24),
       children: [
+        // Outside the sections, so hiding the summary card keeps it.
+        PeriodBar(
+          value: period,
+          onChanged: (value) => ref.read(periodProvider.notifier).set(value),
+        ),
         for (final item in visible)
           FadeIn(
+            key: ValueKey(item.section),
             order: item.position + 1,
             child: switch (item.section) {
               DashboardSection.cashFlow => HeroCard(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    _PeriodSelector(selected: _periodOf(range)),
-                    const SizedBox(height: 10),
-                    Text(
-                      'Showing: ${_rangeLabel(range)}',
-                      key: const Key('dashboard-period-label'),
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: Color(0xFFDCE0FF),
-                      ),
+                    HeroAmount(
+                      label: period.spentLabel(DateTime.now()),
+                      value: data.flow.expense,
                     ),
-                    const SizedBox(height: 12),
-                    HeroAmount(label: _spentLabel, value: data.flow.expense),
                     const SizedBox(height: 14),
                     _HeroStat(label: 'Received', value: data.flow.income),
                   ],
@@ -323,7 +247,7 @@ class _DashboardBody extends ConsumerWidget {
                     const Card(
                       child: Padding(
                         padding: EdgeInsets.all(16),
-                        child: Text('No transactions yet'),
+                        child: Text('No transactions in this period'),
                       ),
                     )
                   else
@@ -360,79 +284,6 @@ class _DashboardBody extends ConsumerWidget {
             },
           ),
       ],
-    );
-  }
-}
-
-class _PeriodSelector extends ConsumerWidget {
-  const _PeriodSelector({required this.selected});
-
-  final _Period selected;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    const labels = {
-      _Period.day: 'Day',
-      _Period.week: 'Week',
-      _Period.month: 'Month',
-      _Period.year: 'Year',
-    };
-    return Container(
-      padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.14),
-        borderRadius: BorderRadius.circular(26),
-      ),
-      child: Row(
-        children: [
-          for (final item in labels.entries)
-            Expanded(
-              child: Semantics(
-                button: true,
-                selected: item.key == selected,
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () {
-                    final notifier = ref.read(dashboardPeriodProvider.notifier);
-                    final now = DateTime.now();
-                    switch (item.key) {
-                      case _Period.day:
-                        notifier.today();
-                      case _Period.week:
-                        notifier.set(DateRange.week(now));
-                      case _Period.month:
-                        notifier.month(now);
-                      case _Period.year:
-                        notifier.year(now);
-                      case _Period.custom:
-                        break;
-                    }
-                  },
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 220),
-                    height: 40,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: item.key == selected
-                          ? Colors.white
-                          : Colors.transparent,
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: Text(
-                      item.value,
-                      style: TextStyle(
-                        fontWeight: FontWeight.w700,
-                        color: item.key == selected
-                            ? AppTheme.indigo
-                            : Colors.white,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-        ],
-      ),
     );
   }
 }
