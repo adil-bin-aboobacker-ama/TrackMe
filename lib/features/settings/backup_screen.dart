@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../data/repositories/backup_repository.dart';
+import 'auto_backup_card.dart';
 
 class BackupRestoreScreen extends ConsumerWidget {
   const BackupRestoreScreen({super.key});
@@ -116,6 +117,8 @@ class BackupRestoreScreen extends ConsumerWidget {
               ),
             ),
           ),
+          const SizedBox(height: 16),
+          const AutoBackupCard(),
           const SizedBox(height: 16),
           FilledButton.icon(
             onPressed: () => _backup(context, ref),

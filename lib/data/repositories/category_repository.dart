@@ -96,7 +96,14 @@ class SqliteCategoryRepository implements CategoryRepository {
         whereArgs: [id],
         limit: 1,
       );
-      if (used.isNotEmpty) {
+      final repeating = await txn.query(
+        'recurring',
+        columns: ['id'],
+        where: 'category_id = ?',
+        whereArgs: [id],
+        limit: 1,
+      );
+      if (used.isNotEmpty || repeating.isNotEmpty) {
         if (reassignToId == null) {
           throw StateError('Reassign entries or archive this category');
         }
@@ -106,6 +113,12 @@ class SqliteCategoryRepository implements CategoryRepository {
             'category_id': reassignToId,
             'updated_at': DateTime.now().millisecondsSinceEpoch,
           },
+          where: 'category_id = ?',
+          whereArgs: [id],
+        );
+        await txn.update(
+          'recurring',
+          {'category_id': reassignToId},
           where: 'category_id = ?',
           whereArgs: [id],
         );

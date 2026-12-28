@@ -205,3 +205,8 @@ These override anything above.
 - Settle up may exceed the balance; the extra becomes a loan the other way.
 - The same person in Receivables and Payables is linked on screen, never netted.
 - A payment split over several loans shows as one entry (mergePaymentParts).
+- Recurring entries (monthly expense or income) are templates in the recurring
+  table; nothing is recorded until the user confirms (schema version 3).
+- Weekly automatic backup writes to a user-picked folder through the
+  fintrack/folder channel in MainActivity.kt, only while the app is in use.
+  Settings keys starting "backup." are never included in backups.

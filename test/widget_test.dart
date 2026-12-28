@@ -10,6 +10,8 @@ import 'package:fintrack/data/repositories/category_repository.dart';
 import 'package:fintrack/data/repositories/dashboard_layout_repository.dart';
 import 'package:fintrack/data/repositories/ledger_repository.dart';
 import 'package:fintrack/data/repositories/loan_repository.dart';
+import 'package:fintrack/data/models/recurring_rule.dart';
+import 'package:fintrack/data/repositories/recurring_repository.dart';
 import 'package:fintrack/data/repositories/savings_repository.dart';
 import 'package:fintrack/data/repositories/history_repository.dart';
 import 'package:fintrack/data/repositories/deletion_repository.dart';
@@ -158,6 +160,32 @@ class MemoryCategories implements CategoryRepository {
       );
     }
   }
+}
+
+class MemoryRecurring implements RecurringRepository {
+  MemoryRecurring(this.rules);
+
+  final List<RecurringRule> rules;
+  int posted = 0;
+
+  @override
+  Future<List<RecurringRule>> list() async => [...rules];
+
+  @override
+  Future<bool> post(RecurringRule rule, {int? amount, DateTime? now}) async {
+    posted += amount ?? rule.amount;
+    rules.clear();
+    return true;
+  }
+
+  @override
+  Future<bool> skip(RecurringRule rule) async => true;
+
+  @override
+  Future<void> save(RecurringRule rule) async => rules.add(rule);
+
+  @override
+  Future<void> delete(int id) async => rules.clear();
 }
 
 class MemoryLoans implements LoanRepository {
@@ -943,6 +971,43 @@ void main() {
 
     await open('Home');
     expect(find.text('₹750'), findsWidgets);
+  });
+
+  testWidgets('confirms a due recurring entry from Home', (tester) async {
+    final recurring = MemoryRecurring([
+      RecurringRule(
+        id: 1,
+        type: EntryType.expense,
+        amount: 9000,
+        categoryId: 1,
+        dayOfMonth: 1,
+        nextDue: DateTime(2026, 1, 1),
+        notes: 'House rent',
+      ),
+    ]);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          ledgerRepositoryProvider.overrideWithValue(MemoryLedger()),
+          categoryRepositoryProvider.overrideWithValue(MemoryCategories()),
+          dashboardLayoutRepositoryProvider.overrideWithValue(
+            MemoryDashboardLayout(),
+          ),
+          loanRepositoryProvider.overrideWithValue(MemoryLoans()),
+          savingsRepositoryProvider.overrideWithValue(MemorySavings()),
+          recurringRepositoryProvider.overrideWithValue(recurring),
+        ],
+        child: const FinTrackApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Due now'), findsOneWidget);
+    expect(find.text('House rent'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(FilledButton, 'Add'));
+    await tester.pumpAndSettle();
+    expect(recurring.posted, 9000);
+    expect(find.text('Due now'), findsNothing);
   });
 
   testWidgets('steps back a month, deletes an entry and undoes it', (

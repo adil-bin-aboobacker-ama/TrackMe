@@ -1,7 +1,10 @@
 import 'dart:io';
 
 import 'package:fintrack/data/models/deleted_item.dart';
+import 'package:fintrack/core/backup/auto_backup.dart';
 import 'package:fintrack/core/database/app_database.dart';
+import 'package:fintrack/data/models/recurring_rule.dart';
+import 'package:fintrack/data/repositories/recurring_repository.dart';
 import 'package:fintrack/data/models/calculations.dart';
 import 'package:fintrack/data/models/ledger_entry.dart';
 import 'package:fintrack/data/models/loan.dart';
@@ -779,4 +782,88 @@ void main() {
     await upgraded.close();
     await directory.delete(recursive: true);
   });
+
+  test('a recurring entry is recorded once a month', () async {
+    final recurring = SqliteRecurringRepository(db);
+    await recurring.save(
+      RecurringRule(
+        type: EntryType.expense,
+        amount: 9000,
+        categoryId: 1,
+        dayOfMonth: 31,
+        nextDue: DateTime(2026, 1, 31),
+        notes: 'Rent',
+      ),
+    );
+    final january = (await recurring.list()).single;
+    final now = DateTime(2026, 2, 1);
+    expect(await recurring.post(january, now: now), isTrue);
+    // A second tap on the same month does nothing.
+    expect(await recurring.post(january, now: now), isFalse);
+    expect(await db.query('transactions'), hasLength(1));
+
+    // Short months use their last day, then go back to the 31st.
+    final february = (await recurring.list()).single;
+    expect(february.nextDue, DateTime(2026, 2, 28));
+    expect(await recurring.post(february, now: now), isFalse);
+    expect(await recurring.skip(february), isTrue);
+    expect((await recurring.list()).single.nextDue, DateTime(2026, 3, 31));
+    expect(await db.query('transactions'), hasLength(1));
+  });
+
+  test('weekly backup keeps its folder out of the backup file', () async {
+    final settings = SqliteSettingsRepository(db);
+    final repository = SqliteBackupRepository(db);
+    final folder = _FakeFolder();
+    final auto = AutoBackup(settings, repository, folder);
+    final start = DateTime(2026, 1, 1, 9);
+
+    // Nothing is written while there is nothing to protect.
+    expect(await auto.chooseFolder(now: start), isTrue);
+    expect(folder.files, isEmpty);
+
+    await db.insert(
+      'transactions',
+      LedgerEntry(
+        type: EntryType.expense,
+        amount: 10,
+        date: start,
+        categoryId: 1,
+      ).toMap(),
+    );
+    expect(await auto.runIfDue(now: start), isTrue);
+    expect(await auto.runIfDue(now: DateTime(2026, 1, 7, 9)), isFalse);
+    expect(await auto.runIfDue(now: DateTime(2026, 1, 8, 9)), isTrue);
+    expect(folder.files.keys.first, 'fintrack-auto-20260101-090000.json');
+    expect(folder.files, hasLength(2));
+
+    final data = await repository.exportData();
+    expect(data['app_settings'], isEmpty);
+    await repository.restoreData(data);
+    expect((await auto.status()).folderName, 'Backups');
+
+    folder.broken = true;
+    expect(await auto.backupNow(), isFalse);
+    expect((await auto.status()).failed, isTrue);
+  });
+}
+
+class _FakeFolder implements FolderAccess {
+  final Map<String, String> files = {};
+  bool broken = false;
+
+  @override
+  Future<BackupFolder?> pick() async => (uri: 'content://x', name: 'Backups');
+
+  @override
+  Future<void> write(
+    String folderUri,
+    String fileName,
+    String content, {
+    required String prefix,
+    required int keep,
+  }) async {
+    if (broken) throw StateError('no access');
+    files[fileName] = content;
+  }
 }

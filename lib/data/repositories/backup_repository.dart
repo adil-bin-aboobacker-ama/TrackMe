@@ -37,7 +37,13 @@ class SqliteBackupRepository implements BackupRepository {
       'payables': await _db.query('payables', orderBy: 'id ASC'),
       'savings_goals': await _db.query('savings_goals', orderBy: 'id ASC'),
       'transactions': await _db.query('transactions', orderBy: 'id ASC'),
-      'app_settings': await _db.query('app_settings', orderBy: 'key ASC'),
+      'recurring': await _db.query('recurring', orderBy: 'id ASC'),
+      // "backup." settings point at a folder on this phone only.
+      'app_settings': await _db.query(
+        'app_settings',
+        where: "key NOT LIKE 'backup.%'",
+        orderBy: 'key ASC',
+      ),
       'dashboard_settings': await _db.query(
         'dashboard_settings',
         orderBy: 'section ASC',
@@ -100,6 +106,13 @@ class SqliteBackupRepository implements BackupRepository {
       }
       _validateEpoch(row, 'created_at');
       _validateEpoch(row, 'updated_at');
+    }
+
+    // Older backups were made before recurring entries existed.
+    if (schema >= 3) {
+      _validateRecurring(backup['recurring'], {
+        for (final row in categories) row['id'] as int: row['category_type'],
+      });
     }
 
     final receivableIds = <int>{};
@@ -221,6 +234,38 @@ class SqliteBackupRepository implements BackupRepository {
     }
   }
 
+  void _validateRecurring(
+    Object? rows,
+    Map<int, Object?> categoryTypes,
+  ) {
+    if (rows is! List) {
+      throw const FormatException('Missing or invalid recurring');
+    }
+    for (final row in rows.cast<Map<String, Object?>>()) {
+      _intField(row, 'id');
+      final amount = row['amount'];
+      final day = row['day_of_month'];
+      if (amount is! int ||
+          amount <= 0 ||
+          amount > Money.maxAmount ||
+          day is! int ||
+          day < 1 ||
+          day > 31 ||
+          !['expense', 'income'].contains(row['type']) ||
+          categoryTypes[row['category_id']] != row['type'] ||
+          row['next_due'] is! String) {
+        throw const FormatException('Invalid recurring entry');
+      }
+      try {
+        DateCodec.decode(row['next_due'] as String);
+      } catch (_) {
+        throw const FormatException('Invalid next_due');
+      }
+      _validateEpoch(row, 'created_at');
+      _validateEpoch(row, 'updated_at');
+    }
+  }
+
   int _intField(Map<String, Object?> row, String key) {
     final value = row[key];
     if (value is! int) throw FormatException('Invalid $key');
@@ -273,8 +318,9 @@ class SqliteBackupRepository implements BackupRepository {
       await txn.delete('receivables');
       await txn.delete('payables');
       await txn.delete('savings_goals');
+      await txn.delete('recurring');
       await txn.delete('categories');
-      await txn.delete('app_settings');
+      await txn.delete('app_settings', where: "key NOT LIKE 'backup.%'");
       await txn.delete('dashboard_settings');
 
       for (final table in [
@@ -283,11 +329,16 @@ class SqliteBackupRepository implements BackupRepository {
         'payables',
         'savings_goals',
         'transactions',
+        'recurring',
         'app_settings',
         'dashboard_settings',
       ]) {
-        final rows = (backup[table] as List).cast<Map>();
+        final rows = (backup[table] as List? ?? const []).cast<Map>();
         for (final row in rows) {
+          if (table == 'app_settings' &&
+              '${row['key']}'.startsWith('backup.')) {
+            continue;
+          }
           await txn.insert(
             table,
             Map<String, Object?>.from(row),

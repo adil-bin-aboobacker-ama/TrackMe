@@ -14,6 +14,7 @@ import '../../shared/widgets/app_title.dart';
 import '../../shared/widgets/ui.dart';
 import 'dashboard_provider.dart';
 import 'section_provider.dart';
+import '../recurring/recurring_tile.dart';
 
 class DashboardScreen extends ConsumerStatefulWidget {
   const DashboardScreen({super.key});
@@ -138,6 +139,7 @@ class _DashboardBody extends ConsumerWidget {
           value: period,
           onChanged: (value) => ref.read(periodProvider.notifier).set(value),
         ),
+        const DueRecurring(),
         for (final item in visible)
           FadeIn(
             key: ValueKey(item.section),
