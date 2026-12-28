@@ -101,14 +101,12 @@ class SavingsScreen extends ConsumerWidget {
       appBar: AppBar(
         leading: const AppMenuButton(),
         title: const Text('Savings'),
-        actions: [
-          AddButton(
-            tooltip: 'Add savings goal',
-            onPressed: goals.value == null
-                ? null
-                : () => _openGoalEditor(context, ref),
-          ),
-        ],
+      ),
+      floatingActionButton: AddButton(
+        tooltip: 'Add savings goal',
+        onPressed: goals.value == null
+            ? null
+            : () => _openGoalEditor(context, ref),
       ),
       body: goals.when(
         loading: () => const Center(child: CircularProgressIndicator()),
@@ -122,6 +120,7 @@ class SavingsScreen extends ConsumerWidget {
             );
           }
           return ListView.builder(
+            padding: const EdgeInsets.only(bottom: AddButton.clearance),
             itemCount: items.length,
             itemBuilder: (context, index) {
               final goal = items[index];
