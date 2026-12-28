@@ -5,6 +5,7 @@ import 'package:fintrack/core/notifications/notification_service.dart';
 import 'package:fintrack/data/models/ledger_entry.dart';
 import 'package:fintrack/data/models/loan.dart';
 import 'package:fintrack/data/repositories/category_repository.dart';
+import 'package:fintrack/data/repositories/dashboard_layout_repository.dart';
 import 'package:fintrack/data/repositories/ledger_repository.dart';
 import 'package:fintrack/data/repositories/loan_repository.dart';
 import 'package:fintrack/data/repositories/savings_repository.dart';
@@ -85,6 +86,9 @@ void main() {
           ),
           ledgerRepositoryProvider.overrideWithValue(ledger),
           categoryRepositoryProvider.overrideWithValue(categories),
+          dashboardLayoutRepositoryProvider.overrideWithValue(
+            w.MemoryDashboardLayout(),
+          ),
           loanRepositoryProvider.overrideWithValue(loans),
           savingsRepositoryProvider.overrideWithValue(savings),
         ],

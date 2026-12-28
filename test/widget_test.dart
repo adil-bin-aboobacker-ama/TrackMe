@@ -5,6 +5,7 @@ import 'package:fintrack/data/models/ledger_entry.dart';
 import 'package:fintrack/data/models/loan.dart';
 import 'package:fintrack/data/models/savings_goal.dart';
 import 'package:fintrack/data/repositories/category_repository.dart';
+import 'package:fintrack/data/repositories/dashboard_layout_repository.dart';
 import 'package:fintrack/data/repositories/ledger_repository.dart';
 import 'package:fintrack/data/repositories/loan_repository.dart';
 import 'package:fintrack/data/repositories/savings_repository.dart';
@@ -16,6 +17,8 @@ import 'package:fintrack/data/repositories/settings_repository.dart';
 import 'package:fintrack/features/settings/theme_controller.dart';
 import 'package:fintrack/core/notifications/notification_service.dart';
 import 'package:fintrack/features/dashboard/dashboard_provider.dart';
+import 'package:fintrack/features/dashboard/dashboard_screen.dart';
+import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -28,6 +31,18 @@ class MemorySettings implements SettingsRepository {
 
   @override
   Future<void> write(String key, String value) async => values[key] = value;
+}
+
+class MemoryDashboardLayout implements DashboardLayoutRepository {
+  List<DashboardSectionPreference> preferences = DashboardSection.defaults;
+
+  @override
+  Future<List<DashboardSectionPreference>> load() async => [...preferences];
+
+  @override
+  Future<void> save(List<DashboardSectionPreference> value) async {
+    preferences = [...value];
+  }
 }
 
 class MemoryLedger implements LedgerRepository {
@@ -365,6 +380,7 @@ void main() {
     final settings = MemorySettings();
     final ledger = MemoryLedger();
     final categories = MemoryCategories();
+    final dashboardLayout = MemoryDashboardLayout();
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
@@ -374,6 +390,7 @@ void main() {
           ),
           ledgerRepositoryProvider.overrideWithValue(ledger),
           categoryRepositoryProvider.overrideWithValue(categories),
+          dashboardLayoutRepositoryProvider.overrideWithValue(dashboardLayout),
           dashboardProvider.overrideWith(
             (ref) async => const DashboardData(
               entries: [],
@@ -383,6 +400,7 @@ void main() {
               payableOutstanding: 0,
               savingsSaved: 0,
               recent: [],
+              categoryNames: {},
             ),
           ),
         ],
@@ -403,6 +421,90 @@ void main() {
     expect(settings.values[themeModeKey], 'dark');
     final app = tester.widget<MaterialApp>(find.byType(MaterialApp));
     expect(app.themeMode, ThemeMode.dark);
+  });
+
+  testWidgets('selects chart details and saves dashboard visibility', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(800, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final layout = MemoryDashboardLayout();
+    final now = DateTime.now();
+    final dashboard = DashboardData(
+      entries: [
+        LedgerEntry(
+          type: EntryType.expense,
+          amount: 500,
+          date: now,
+          categoryId: 1,
+        ),
+        LedgerEntry(
+          type: EntryType.expense,
+          amount: 250,
+          date: now,
+          categoryId: 2,
+        ),
+      ],
+      flow: const CashFlow(income: 0, expense: 750),
+      todayExpense: 750,
+      receivableOutstanding: 0,
+      payableOutstanding: 0,
+      savingsSaved: 0,
+      recent: const [],
+      categoryNames: const {1: 'Food & Dining', 2: 'Transport'},
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          dashboardProvider.overrideWith((ref) async => dashboard),
+          dashboardLayoutRepositoryProvider.overrideWithValue(layout),
+        ],
+        child: const MaterialApp(home: DashboardScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(PieChart), findsOneWidget);
+    expect(find.byKey(const Key('dashboard-chart-detail')), findsNothing);
+    final chart = tester.getRect(find.byType(PieChart));
+    expect(
+      chart.bottom,
+      lessThanOrEqualTo(
+        tester.view.physicalSize.height / tester.view.devicePixelRatio,
+      ),
+      reason: 'Chart bounds are $chart',
+    );
+    await tester.tapAt(Offset(chart.center.dx - 35, chart.center.dy + 65));
+    await tester.pumpAndSettle();
+    expect(find.text('Selected: Food & Dining'), findsOneWidget);
+
+    final periodBefore = tester
+        .widget<Text>(find.byKey(const Key('dashboard-period-label')))
+        .data;
+    await tester.tap(find.text('Week'));
+    await tester.pumpAndSettle();
+    final periodAfter = tester
+        .widget<Text>(find.byKey(const Key('dashboard-period-label')))
+        .data;
+    expect(periodAfter, isNot(periodBefore));
+
+    await tester.tap(find.byTooltip('Customize dashboard'));
+    await tester.pumpAndSettle();
+    final todaySwitch = find.descendant(
+      of: find.widgetWithText(ListTile, 'Today'),
+      matching: find.byType(Switch),
+    );
+    await tester.tap(todaySwitch);
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+
+    final todayPreference = layout.preferences.singleWhere(
+      (item) => item.section == DashboardSection.todayExpenses,
+    );
+    expect(todayPreference.isVisible, isFalse);
+    expect(find.text('Expenses today'), findsNothing);
   });
 
   testWidgets('adds an expense from the drawer', (tester) async {
@@ -677,12 +779,14 @@ void main() {
   ) async {
     final ledger = MemoryLedger();
     final categories = MemoryCategories();
+    final dashboardLayout = MemoryDashboardLayout();
     final oldId = await categories.create(name: 'Old', type: 'expense');
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
           ledgerRepositoryProvider.overrideWithValue(ledger),
           categoryRepositoryProvider.overrideWithValue(categories),
+          dashboardLayoutRepositoryProvider.overrideWithValue(dashboardLayout),
           loanRepositoryProvider.overrideWithValue(MemoryLoans()),
           savingsRepositoryProvider.overrideWithValue(MemorySavings()),
         ],
@@ -724,5 +828,4 @@ void main() {
     await open('Home');
     expect(find.text('₹750'), findsWidgets);
   });
-
 }

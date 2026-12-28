@@ -11,6 +11,7 @@ import 'data/repositories/savings_repository.dart';
 import 'data/repositories/history_repository.dart';
 import 'data/repositories/deletion_repository.dart';
 import 'data/repositories/backup_repository.dart';
+import 'data/repositories/dashboard_layout_repository.dart';
 import 'core/notifications/notification_service.dart';
 import 'features/settings/theme_controller.dart';
 
@@ -26,6 +27,7 @@ Future<void> main() async {
     final history = SqliteHistoryRepository(db);
     final deletion = SqliteDeletionRepository(db);
     final backup = SqliteBackupRepository(db);
+    final dashboardLayout = SqliteDashboardLayoutRepository(db);
     final notifications = NotificationService(settings);
     try {
       await notifications.initialize();
@@ -49,6 +51,7 @@ Future<void> main() async {
           historyRepositoryProvider.overrideWithValue(history),
           deletionRepositoryProvider.overrideWithValue(deletion),
           backupRepositoryProvider.overrideWithValue(backup),
+          dashboardLayoutRepositoryProvider.overrideWithValue(dashboardLayout),
           notificationServiceProvider.overrideWithValue(notifications),
           initialThemeModeProvider.overrideWithValue(theme),
         ],

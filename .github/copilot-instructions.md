@@ -23,11 +23,14 @@ Built:
 - Expenses and income, with category management
 - Receivables and payables, with repayments
 - Savings goals, with deposits, withdrawals and history
+- Home dashboard with selectable periods, interactive category chart and
+  saved section order and visibility
+- History, Reports, Recently Deleted, Clear All Data, notifications, backup
+  and restore, and Android app icon
 - Unit, database and widget tests; GitHub Actions build
 
-Not built (screens show "not built yet"): Home dashboard, History,
-Reports, Recently Deleted, Clear All Data, notifications, backup and restore,
-app icon.
+No major feature modules are known to be unbuilt. Individual requirements
+below still need review against the implementation.
 
 Built features have not yet been reviewed against every requirement below.
 

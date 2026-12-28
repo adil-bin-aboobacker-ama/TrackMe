@@ -10,6 +10,7 @@ import 'package:fintrack/data/repositories/savings_repository.dart';
 import 'package:fintrack/data/repositories/history_repository.dart';
 import 'package:fintrack/data/repositories/deletion_repository.dart';
 import 'package:fintrack/data/repositories/backup_repository.dart';
+import 'package:fintrack/data/repositories/dashboard_layout_repository.dart';
 import 'package:fintrack/data/repositories/settings_repository.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -69,6 +70,32 @@ void main() {
     await settings.write('theme_mode', 'light');
     await settings.write('theme_mode', 'dark');
     expect(await settings.read('theme_mode'), 'dark');
+  });
+
+  test('persists dashboard order and visibility', () async {
+    final repository = SqliteDashboardLayoutRepository(db);
+    final defaults = await repository.load();
+    expect(defaults, hasLength(DashboardSection.values.length));
+    expect(defaults.first.section, DashboardSection.cashFlow);
+    expect(defaults.every((item) => item.isVisible), isTrue);
+
+    final reordered = [
+      for (final preference in defaults.reversed)
+        preference.copyWith(
+          position: DashboardSection.values.length - 1 - preference.position,
+          isVisible: preference.section != DashboardSection.savings,
+        ),
+    ];
+    await repository.save(reordered);
+
+    final saved = await repository.load();
+    expect(saved.first.section, DashboardSection.recentTransactions);
+    expect(
+      saved
+          .singleWhere((item) => item.section == DashboardSection.savings)
+          .isVisible,
+      isFalse,
+    );
   });
 
   test('ledger repository adds, updates and soft deletes entries', () async {
@@ -571,12 +598,8 @@ void main() {
     );
     await savings.softDelete(goalId);
 
-    DeletedItem item(int id, DeletedKind kind) => DeletedItem(
-      id: id,
-      kind: kind,
-      title: 'x',
-      deletedAt: DateTime.now(),
-    );
+    DeletedItem item(int id, DeletedKind kind) =>
+        DeletedItem(id: id, kind: kind, title: 'x', deletedAt: DateTime.now());
     await expectLater(
       deletion.restore(item(earlierId, DeletedKind.transaction)),
       throwsStateError,
@@ -626,5 +649,4 @@ void main() {
       hasLength(1),
     );
   });
-
 }
