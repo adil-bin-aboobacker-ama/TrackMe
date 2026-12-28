@@ -6,24 +6,16 @@ import '../../data/models/calculations.dart';
 import '../../data/models/ledger_entry.dart';
 import '../../data/models/loan.dart';
 import '../../data/repositories/category_repository.dart';
+import '../../data/repositories/dashboard_layout_repository.dart';
 import '../../data/repositories/ledger_repository.dart';
 import '../../data/repositories/loan_repository.dart';
 import '../../data/repositories/savings_repository.dart';
+import '../../shared/period/period_provider.dart';
 
-final dashboardPeriodProvider =
-    NotifierProvider<DashboardPeriodController, DateRange>(
-      DashboardPeriodController.new,
+final dashboardLayoutProvider =
+    FutureProvider.autoDispose<List<DashboardSectionPreference>>(
+      (ref) => ref.read(dashboardLayoutRepositoryProvider).load(),
     );
-
-class DashboardPeriodController extends Notifier<DateRange> {
-  @override
-  DateRange build() => DateRange.month(DateTime.now());
-
-  void month(DateTime date) => state = DateRange.month(date);
-  void year(DateTime date) => state = DateRange.year(date);
-  void today() => state = DateRange.day(DateTime.now());
-  void set(DateRange range) => state = range;
-}
 
 class DashboardData {
   const DashboardData({
@@ -53,11 +45,15 @@ class DashboardData {
   final Map<int, String> entryNames;
 }
 
-final dashboardProvider = FutureProvider.autoDispose<DashboardData>((ref) async {
-  final range = ref.watch(dashboardPeriodProvider);
+final dashboardProvider = FutureProvider.autoDispose<DashboardData>((
+  ref,
+) async {
+  final range = ref.watch(periodProvider).range;
   final loanRepository = ref.read(loanRepositoryProvider);
   final savingsRepository = ref.read(savingsRepositoryProvider);
+  final categoryRepository = ref.read(categoryRepositoryProvider);
   final entries = await ref.read(ledgerRepositoryProvider).list();
+  final categories = await categoryRepository.list(includeArchived: true);
   final flow = CashFlow.of(entries, range);
   final todayExpense = CashFlow.of(
     entries,
@@ -107,10 +103,10 @@ final dashboardProvider = FutureProvider.autoDispose<DashboardData>((ref) async 
     savingsSaved += progress.saved;
   }
 
-  final recent = entries.where((entry) => !entry.isDeleted).take(5).toList();
-  final categories = await ref
-      .read(categoryRepositoryProvider)
-      .list(includeArchived: true);
+  final recent = entries
+      .where((entry) => !entry.isDeleted && range.contains(entry.date))
+      .take(5)
+      .toList();
   return DashboardData(
     entries: entries,
     flow: flow,

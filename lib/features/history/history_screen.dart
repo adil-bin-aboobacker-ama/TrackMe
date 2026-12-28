@@ -1,13 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
 
 import '../../core/utils/date_codec.dart';
 import '../../core/utils/money.dart';
+import '../../core/utils/period.dart';
 import '../../data/models/category.dart';
 import '../../data/models/ledger_entry.dart';
 import '../../data/repositories/category_repository.dart';
 import '../../data/repositories/history_repository.dart';
+import '../../shared/period/period_bar.dart';
 import '../../shared/widgets/empty_state.dart';
 import '../../shared/widgets/ui.dart';
 import 'history_controller.dart';
@@ -21,13 +22,7 @@ class HistoryScreen extends ConsumerStatefulWidget {
 
 class _HistoryScreenState extends ConsumerState<HistoryScreen> {
   final _search = TextEditingController();
-  DateTime? _start;
-  DateTime? _end;
-  DateTime? _month;
-  int? _year;
-  int? _categoryId;
-  String? _person;
-  EntryType? _type;
+  _Choices _choices = const _Choices();
 
   @override
   void dispose() {
@@ -36,73 +31,51 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
   }
 
   void _apply() {
+    final period = _choices.period;
     ref
         .read(historyFilterProvider.notifier)
         .set(
           HistoryFilter(
-            start: _start,
-            end: _end,
-            month: _month,
-            year: _year,
-            categoryId: _categoryId,
-            person: _person,
-            type: _type,
+            start: period?.firstDay,
+            end: period?.lastDay,
+            categoryId: _choices.categoryId,
+            person: _choices.person,
+            type: _choices.type,
             search: _search.text,
           ),
         );
   }
 
+  void _change(_Choices choices) {
+    setState(() => _choices = choices);
+    _apply();
+  }
+
   void _clear() {
     setState(() {
-      _start = null;
-      _end = null;
-      _month = null;
-      _year = null;
-      _categoryId = null;
-      _person = null;
-      _type = null;
+      _choices = const _Choices();
       _search.clear();
     });
     ref.read(historyFilterProvider.notifier).clear();
   }
 
-  Future<void> _chooseStart() async {
-    final picked = await showDatePicker(
+  Future<void> _openFilters() async {
+    final categories = await ref
+        .read(categoryRepositoryProvider)
+        .list(includeArchived: true);
+    final people = await ref.read(historyRepositoryProvider).persons();
+    if (!mounted) return;
+    final result = await showModalBottomSheet<_Choices>(
       context: context,
-      initialDate: _start ?? DateTime.now(),
-      firstDate: DateTime(2000),
-      lastDate: DateTime.now(),
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (_) => _FilterSheet(
+        initial: _choices,
+        categories: categories,
+        people: people,
+      ),
     );
-    if (picked != null) {
-      setState(() => _start = picked);
-      _apply();
-    }
-  }
-
-  Future<void> _chooseEnd() async {
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: _end ?? DateTime.now(),
-      firstDate: DateTime(2000),
-      lastDate: DateTime.now(),
-    );
-    if (picked != null) {
-      setState(() => _end = picked);
-      _apply();
-    }
-  }
-
-  Future<void> _chooseMonth() async {
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: _month ?? DateTime.now(),
-      firstDate: DateTime(2000),
-      lastDate: DateTime.now(),
-    );
-    if (picked != null) {
-      setState(() => _month = picked);
-      _apply();
-    }
+    if (result != null && mounted) _change(result);
   }
 
   @override
@@ -112,6 +85,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
         .watch(categoryRepositoryProvider)
         .list(includeArchived: true);
     final filter = ref.watch(historyFilterProvider);
+    final period = _choices.period;
 
     return Scaffold(
       appBar: AppBar(
@@ -126,114 +100,64 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-            child: TextField(
-              controller: _search,
-              decoration: const InputDecoration(
-                labelText: 'Search',
-                prefixIcon: Icon(Icons.search),
-              ),
-              onChanged: (_) => _apply(),
-            ),
-          ),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Row(
               children: [
-                ActionChip(
-                  label: Text(
-                    _start == null ? 'Start date' : DateCodec.display(_start!),
+                Expanded(
+                  child: TextField(
+                    controller: _search,
+                    decoration: const InputDecoration(
+                      labelText: 'Search',
+                      prefixIcon: Icon(Icons.search),
+                    ),
+                    onChanged: (_) => _apply(),
                   ),
-                  onPressed: _chooseStart,
                 ),
                 const SizedBox(width: 8),
-                ActionChip(
-                  label: Text(
-                    _end == null ? 'End date' : DateCodec.display(_end!),
-                  ),
-                  onPressed: _chooseEnd,
-                ),
-                const SizedBox(width: 8),
-                ActionChip(
-                  label: Text(
-                    _month == null
-                        ? 'Month'
-                        : DateFormat('MMMM yyyy').format(_month!),
-                  ),
-                  onPressed: _chooseMonth,
-                ),
-                const SizedBox(width: 8),
-                DropdownButton<int?>(
-                  hint: const Text('Year'),
-                  value: _year,
-                  items: [
-                    for (var year = DateTime.now().year; year >= 2000; year--)
-                      DropdownMenuItem(value: year, child: Text('$year')),
-                  ],
-                  onChanged: (value) {
-                    setState(() => _year = value);
-                    _apply();
-                  },
-                ),
-                const SizedBox(width: 8),
-                FutureBuilder<List<Category>>(
-                  future: categoryState,
-                  builder: (context, snapshot) {
-                    final categories = snapshot.data ?? const <Category>[];
-                    return DropdownButton<int?>(
-                      hint: const Text('Category'),
-                      value: _categoryId,
-                      items: [
-                        for (final category in categories)
-                          DropdownMenuItem(
-                            value: category.id,
-                            child: Text(category.name),
-                          ),
-                      ],
-                      onChanged: (value) {
-                        setState(() => _categoryId = value);
-                        _apply();
-                      },
-                    );
-                  },
-                ),
-                const SizedBox(width: 8),
-                DropdownButton<EntryType?>(
-                  hint: const Text('Type'),
-                  value: _type,
-                  items: [
-                    for (final type in EntryType.values)
-                      DropdownMenuItem(
-                        value: type,
-                        child: Text(type.label),
-                      ),
-                  ],
-                  onChanged: (value) {
-                    setState(() => _type = value);
-                    _apply();
-                  },
-                ),
-                const SizedBox(width: 8),
-                FutureBuilder<List<String>>(
-                  future: ref.read(historyRepositoryProvider).persons(),
-                  builder: (context, snapshot) {
-                    final people = snapshot.data ?? const <String>[];
-                    return DropdownButton<String?>(
-                      hint: const Text('Person'),
-                      value: _person,
-                      items: [
-                        for (final person in people)
-                          DropdownMenuItem(value: person, child: Text(person)),
-                      ],
-                      onChanged: (value) {
-                        setState(() => _person = value);
-                        _apply();
-                      },
-                    );
-                  },
+                OutlinedButton.icon(
+                  onPressed: _openFilters,
+                  icon: const Icon(Icons.tune),
+                  label: const Text('Filter'),
                 ),
               ],
             ),
+          ),
+          FutureBuilder<List<Category>>(
+            future: categoryState,
+            builder: (context, snapshot) {
+              final names = {
+                for (final category in snapshot.data ?? <Category>[])
+                  category.id: category.name,
+              };
+              final chips = <(String, _Choices)>[
+                if (period != null)
+                  (period.label(DateTime.now()), _choices.withPeriod(null)),
+                if (_choices.categoryId != null)
+                  (
+                    names[_choices.categoryId] ?? 'Category',
+                    _choices.withCategory(null),
+                  ),
+                if (_choices.type != null)
+                  (_choices.type!.label, _choices.withType(null)),
+                if (_choices.person != null)
+                  (_choices.person!, _choices.withPerson(null)),
+              ];
+              return Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Wrap(
+                    spacing: 8,
+                    children: [
+                      for (final (label, without) in chips)
+                        InputChip(
+                          label: Text(label),
+                          onDeleted: () => _change(without),
+                        ),
+                    ],
+                  ),
+                ),
+              );
+            },
           ),
           Expanded(
             child: entries.when(
@@ -287,6 +211,156 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// What the filter sheet selects. A null field means "any".
+class _Choices {
+  const _Choices({this.period, this.categoryId, this.type, this.person});
+
+  final Period? period;
+  final int? categoryId;
+  final EntryType? type;
+  final String? person;
+
+  _Choices withPeriod(Period? value) => _Choices(
+    period: value,
+    categoryId: categoryId,
+    type: type,
+    person: person,
+  );
+
+  _Choices withCategory(int? value) => _Choices(
+    period: period,
+    categoryId: value,
+    type: type,
+    person: person,
+  );
+
+  _Choices withType(EntryType? value) => _Choices(
+    period: period,
+    categoryId: categoryId,
+    type: value,
+    person: person,
+  );
+
+  _Choices withPerson(String? value) => _Choices(
+    period: period,
+    categoryId: categoryId,
+    type: type,
+    person: value,
+  );
+}
+
+class _FilterSheet extends StatefulWidget {
+  const _FilterSheet({
+    required this.initial,
+    required this.categories,
+    required this.people,
+  });
+
+  final _Choices initial;
+  final List<Category> categories;
+  final List<String> people;
+
+  @override
+  State<_FilterSheet> createState() => _FilterSheetState();
+}
+
+class _FilterSheetState extends State<_FilterSheet> {
+  late _Choices _draft = widget.initial;
+
+  Widget _dropdown<T>({
+    required String label,
+    required T? value,
+    required Map<T, String> options,
+    required ValueChanged<T?> onChanged,
+  }) => Padding(
+    padding: const EdgeInsets.only(top: 12),
+    child: DropdownButtonFormField<T?>(
+      // Rebuilt when cleared, so the field shows the new value.
+      key: ValueKey((label, value)),
+      initialValue: value,
+      isExpanded: true,
+      decoration: InputDecoration(labelText: label),
+      items: [
+        DropdownMenuItem<T?>(value: null, child: const Text('Any')),
+        for (final option in options.entries)
+          DropdownMenuItem<T?>(value: option.key, child: Text(option.value)),
+      ],
+      onChanged: onChanged,
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('Filter', style: Theme.of(context).textTheme.titleLarge),
+              PeriodBar(
+                value: _draft.period,
+                onChanged: (value) =>
+                    setState(() => _draft = _draft.withPeriod(value)),
+              ),
+              if (_draft.period != null)
+                Align(
+                  child: ActionChip(
+                    label: const Text('All time'),
+                    onPressed: () =>
+                        setState(() => _draft = _draft.withPeriod(null)),
+                  ),
+                ),
+              _dropdown<int>(
+                label: 'Category',
+                value: _draft.categoryId,
+                options: {for (final c in widget.categories) c.id: c.name},
+                onChanged: (value) =>
+                    setState(() => _draft = _draft.withCategory(value)),
+              ),
+              _dropdown<EntryType>(
+                label: 'Type',
+                value: _draft.type,
+                options: {for (final t in EntryType.values) t: t.label},
+                onChanged: (value) =>
+                    setState(() => _draft = _draft.withType(value)),
+              ),
+              _dropdown<String>(
+                label: 'Person',
+                value: _draft.person,
+                options: {for (final p in widget.people) p: p},
+                onChanged: (value) =>
+                    setState(() => _draft = _draft.withPerson(value)),
+              ),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () => Navigator.pop(context, const _Choices()),
+                      child: const Text('Clear all'),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: FilledButton(
+                      onPressed: () => Navigator.pop(context, _draft),
+                      child: const Text('Apply'),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
