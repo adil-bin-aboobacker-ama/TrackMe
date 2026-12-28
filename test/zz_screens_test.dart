@@ -8,7 +8,7 @@ import 'package:fintrack/data/repositories/category_repository.dart';
 import 'package:fintrack/data/repositories/ledger_repository.dart';
 import 'package:fintrack/data/repositories/loan_repository.dart';
 import 'package:fintrack/data/repositories/savings_repository.dart';
-import 'package:fintrack/data/repositories/settings_repository.dart';
+import 'package:fintrack/features/settings/theme_controller.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
