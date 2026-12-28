@@ -52,6 +52,7 @@ class LedgerEntry {
     this.deletedAt,
     this.createdAt,
     this.updatedAt,
+    this.writtenOff = false,
   });
 
   factory LedgerEntry.fromMap(Map<String, Object?> map) => LedgerEntry(
@@ -73,6 +74,7 @@ class LedgerEntry {
     updatedAt: map['updated_at'] == null
         ? null
         : DateTime.fromMillisecondsSinceEpoch(map['updated_at'] as int),
+    writtenOff: map['written_off'] == 1,
   );
 
   final int? id;
@@ -87,6 +89,15 @@ class LedgerEntry {
   final DateTime? deletedAt;
   final DateTime? createdAt;
   final DateTime? updatedAt;
+
+  /// A forgiven repayment: it lowers a loan but is not income or expense.
+  final bool writtenOff;
+
+  ReportingClass get reportingClass =>
+      writtenOff ? ReportingClass.transfer : type.reportingClass;
+
+  /// Name shown to the user.
+  String get label => writtenOff ? 'Written off' : type.label;
 
   bool get isDeleted => deletedAt != null;
 
@@ -105,6 +116,7 @@ class LedgerEntry {
       'created_at': createdAt?.millisecondsSinceEpoch ?? now,
       'updated_at': now,
       'deleted_at': deletedAt?.millisecondsSinceEpoch,
+      'written_off': writtenOff ? 1 : 0,
     };
   }
 
@@ -132,5 +144,38 @@ class LedgerEntry {
     notes: identical(notes, _unset) ? this.notes : notes as String?,
     deletedAt: deletedAt ?? this.deletedAt,
     createdAt: createdAt ?? this.createdAt,
+    writtenOff: writtenOff,
   );
+}
+
+/// Shows one payment that was split over several loans as a single entry.
+/// The parts share their type, date and creation time.
+List<LedgerEntry> mergePaymentParts(Iterable<LedgerEntry> entries) {
+  final result = <LedgerEntry>[];
+  final positions = <(EntryType, int, int, bool), int>{};
+  for (final entry in entries) {
+    final isRepayment =
+        entry.type == EntryType.receivableRepayment ||
+        entry.type == EntryType.payableRepayment;
+    final createdAt = entry.createdAt;
+    if (!isRepayment || createdAt == null) {
+      result.add(entry);
+      continue;
+    }
+    final key = (
+      entry.type,
+      createdAt.millisecondsSinceEpoch,
+      entry.date.millisecondsSinceEpoch,
+      entry.writtenOff,
+    );
+    final position = positions[key];
+    if (position == null) {
+      positions[key] = result.length;
+      result.add(entry);
+    } else {
+      final first = result[position];
+      result[position] = first.copyWith(amount: first.amount + entry.amount);
+    }
+  }
+  return result;
 }

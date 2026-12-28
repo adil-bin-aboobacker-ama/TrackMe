@@ -110,7 +110,7 @@ class _DashboardBody extends ConsumerWidget {
   String _title(LedgerEntry entry) =>
       data.categoryNames[entry.categoryId] ??
       data.entryNames[entry.id] ??
-      entry.type.label;
+      entry.label;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -272,8 +272,8 @@ class _DashboardBody extends ConsumerWidget {
                               ),
                         title: _title(entry),
                         subtitle:
-                            '${entry.type.label} · ${DateCodec.display(entry.date)}',
-                        amount: switch (entry.type.reportingClass) {
+                            '${entry.label} · ${DateCodec.display(entry.date)}',
+                        amount: switch (entry.reportingClass) {
                           ReportingClass.income =>
                             '+${Money.format(entry.amount)}',
                           ReportingClass.expense =>
@@ -281,7 +281,7 @@ class _DashboardBody extends ConsumerWidget {
                           ReportingClass.transfer => Money.format(entry.amount),
                         },
                         amountColor:
-                            entry.type.reportingClass == ReportingClass.income
+                            entry.reportingClass == ReportingClass.income
                             ? positiveColor(context)
                             : null,
                         onTap: () => open(AppSection.history),

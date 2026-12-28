@@ -146,8 +146,9 @@ class _PersonCard extends ConsumerWidget {
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      'Repaid ${Money.format(person.repaid)} of '
-                      '${Money.format(person.original)} · '
+                      'Repaid ${Money.format(person.repaid - person.writtenOff)} '
+                      'of ${Money.format(person.original)} · '
+                      '${person.writtenOff > 0 ? '${Money.format(person.writtenOff)} written off · ' : ''}'
                       '$count ${count == 1 ? 'entry' : 'entries'} · '
                       '${DateCodec.display(person.latest)}',
                       style: TextStyle(fontSize: 12, color: muted),

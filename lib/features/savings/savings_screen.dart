@@ -14,6 +14,50 @@ import 'savings_controller.dart';
 import 'savings_goal_editor.dart';
 import 'savings_progress_view.dart';
 
+/// Adds a deposit or withdrawal to a goal, or edits [initial].
+Future<void> openSavingsMovement(
+  BuildContext context,
+  WidgetRef ref,
+  int goalId,
+  EntryType type, {
+  LedgerEntry? initial,
+}) async {
+  final repository = ref.read(savingsRepositoryProvider);
+  final existing = await repository.history(goalId);
+  if (!context.mounted) return;
+  await Navigator.push(
+    context,
+    MaterialPageRoute(
+      builder: (_) => SavingsMovementEditor(
+        type: type,
+        goalId: goalId,
+        existing: existing,
+        initial: initial,
+        onSave: (amount, date) async {
+          try {
+            if (initial == null) {
+              await repository.addMovement(
+                goalId: goalId,
+                type: type,
+                amount: amount,
+                date: date,
+              );
+            } else {
+              await repository.updateMovement(
+                initial.copyWith(amount: amount, date: date),
+              );
+            }
+            return true;
+          } catch (_) {
+            return false;
+          }
+        },
+      ),
+    ),
+  );
+  if (context.mounted) ref.invalidate(savingsHistoryProvider(goalId));
+}
+
 class SavingsScreen extends ConsumerWidget {
   const SavingsScreen({super.key});
 
@@ -163,18 +207,9 @@ class SavingsScreen extends ConsumerWidget {
                             _openGoalEditor(context, ref, initial: goal);
                           } else if (value == 'delete') {
                             _deleteGoal(context, ref, goal);
-                          } else if (value == 'view') {
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) =>
-                                    SavingsGoalDetailScreen(goal: goal),
-                              ),
-                            );
                           }
                         },
                         itemBuilder: (_) => const [
-                          PopupMenuItem(value: 'view', child: Text('View')),
                           PopupMenuItem(value: 'edit', child: Text('Edit')),
                           PopupMenuItem(value: 'delete', child: Text('Delete')),
                         ],
@@ -201,6 +236,19 @@ class SavingsScreen extends ConsumerWidget {
                                   ),
                                   if (history != null)
                                     SavingsProgressView(progress: progress),
+                                  Align(
+                                    alignment: Alignment.centerRight,
+                                    child: TextButton.icon(
+                                      onPressed: () => openSavingsMovement(
+                                        context,
+                                        ref,
+                                        goal.id,
+                                        EntryType.savingsDeposit,
+                                      ),
+                                      icon: const Icon(Icons.add, size: 18),
+                                      label: const Text('Add money'),
+                                    ),
+                                  ),
                                 ],
                               ),
                             ),
@@ -233,45 +281,14 @@ class _SavingsGoalDetailScreenState
     extends ConsumerState<SavingsGoalDetailScreen> {
   void _reload() => ref.invalidate(savingsHistoryProvider(widget.goal.id));
 
-  Future<void> _openMovement(EntryType type, {LedgerEntry? initial}) async {
-    await Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => SavingsMovementEditor(
-          type: type,
-          goalId: widget.goal.id,
-          existing:
-              ref.read(savingsHistoryProvider(widget.goal.id)).value ??
-              const [],
-          initial: initial,
-          onSave: (amount, date) async {
-            try {
-              if (initial == null) {
-                await ref
-                    .read(savingsRepositoryProvider)
-                    .addMovement(
-                      goalId: widget.goal.id,
-                      type: type,
-                      amount: amount,
-                      date: date,
-                    );
-              } else {
-                await ref
-                    .read(savingsRepositoryProvider)
-                    .updateMovement(
-                      initial.copyWith(amount: amount, date: date),
-                    );
-              }
-              return true;
-            } catch (_) {
-              return false;
-            }
-          },
-        ),
-      ),
-    );
-    if (mounted) _reload();
-  }
+  Future<void> _openMovement(EntryType type, {LedgerEntry? initial}) =>
+      openSavingsMovement(
+        context,
+        ref,
+        widget.goal.id,
+        type,
+        initial: initial,
+      );
 
   Future<void> _deleteMovement(LedgerEntry entry) async {
     final confirmed = await showDialog<bool>(

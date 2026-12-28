@@ -24,6 +24,12 @@ void refreshLoans(WidgetRef ref, LoanKind kind) {
   ref.invalidate(dashboardProvider);
 }
 
+/// For changes that can touch both lists.
+void refreshAllLoans(WidgetRef ref) {
+  refreshLoans(ref, LoanKind.receivable);
+  refreshLoans(ref, LoanKind.payable);
+}
+
 /// Adds a new amount, or edits [initial]. A [personName] cannot be changed.
 Future<void> openLoanEditor(
   BuildContext context,
@@ -34,6 +40,14 @@ Future<void> openLoanEditor(
 }) async {
   final repository = ref.read(loanRepositoryProvider);
   final existing = await repository.list(kind);
+  final other = await repository.list(
+    kind == LoanKind.receivable ? LoanKind.payable : LoanKind.receivable,
+  );
+  // One spelling per person, newest first.
+  final names = <String, String>{
+    for (final loan in [...existing, ...other])
+      PersonLoans.keyFor(loan.personName): loan.personName.trim(),
+  }.values.toList().reversed.toList();
   if (!context.mounted) return;
   await Navigator.push(
     context,
@@ -46,6 +60,7 @@ Future<void> openLoanEditor(
             : 'Add ${loanSectionTitle(kind)}',
         kind: kind,
         existingLoans: existing,
+        knownNames: names,
         initial: initial,
         personName: personName,
         onSave: (name, LedgerEntry entry) async {
@@ -83,13 +98,15 @@ Future<void> openSettle(
         kind: kind,
         personName: person.name,
         outstanding: person.outstanding,
-        onSave: (amount, date) async {
+        onSave: (amount, date, writeOff) async {
           try {
             await repository.settle(
               kind,
               loanIds: person.loanIds,
               amount: amount,
               date: date,
+              writeOff: writeOff,
+              keepExtra: !writeOff,
             );
             return true;
           } catch (_) {
@@ -99,7 +116,7 @@ Future<void> openSettle(
       ),
     ),
   );
-  if (context.mounted) refreshLoans(ref, kind);
+  if (context.mounted) refreshAllLoans(ref);
 }
 
 /// Returns the new name, or null if nothing was changed.

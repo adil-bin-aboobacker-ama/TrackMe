@@ -4,7 +4,7 @@ import '../constants/default_categories.dart';
 
 /// Opens the database and runs migrations.
 class AppDatabase {
-  static const int schemaVersion = 1;
+  static const int schemaVersion = 2;
   static const String fileName = 'fintrack.db';
 
   static Future<Database> open({DatabaseFactory? factory, String? path}) async {
@@ -25,6 +25,13 @@ class AppDatabase {
   /// To change the schema, add a step here and raise [schemaVersion].
   static Future<void> _migrate(Database db, int from, int to) async {
     if (from < 1) await _createV1(db);
+    // A written-off repayment closes a debt without any money moving.
+    if (from < 2) {
+      await db.execute(
+        'ALTER TABLE transactions ADD COLUMN written_off INTEGER NOT NULL '
+        'DEFAULT 0 CHECK (written_off IN (0,1))',
+      );
+    }
   }
 
   static Future<void> _createV1(Database db) async {

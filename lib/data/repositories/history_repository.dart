@@ -97,6 +97,8 @@ class SqliteHistoryRepository implements HistoryRepository {
     if (filter.person != null) {
       entries = await _filterPerson(entries, filter.person!);
     }
+    // Merged before searching, so a payment is found by its full amount.
+    entries = mergePaymentParts(entries);
     if (filter.search?.trim().isNotEmpty == true) {
       final query = filter.search!.trim().toLowerCase();
       final categoryNames = await _categoryNames();
