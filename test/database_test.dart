@@ -649,4 +649,41 @@ void main() {
       hasLength(1),
     );
   });
+
+  test('a payment clears the oldest amounts first, all or nothing', () async {
+    final loans = SqliteLoanRepository(db);
+    final ids = <int>[];
+    for (final (amount, day) in [(1000, 1), (500, 2)]) {
+      ids.add(
+        await loans.add(
+          LoanKind.payable,
+          personName: 'Ravi',
+          original: LedgerEntry(
+            type: EntryType.moneyBorrowed,
+            amount: amount,
+            date: DateTime(2026, 12, day),
+          ),
+        ),
+      );
+    }
+    Future<void> pay(int amount) => loans.settle(
+      LoanKind.payable,
+      loanIds: ids,
+      amount: amount,
+      date: DateTime(2026, 12, 10),
+    );
+
+    await pay(1200);
+    Future<int> paid(int id) async => (await loans.repayments(
+      LoanKind.payable,
+      id,
+    )).fold<int>(0, (total, entry) => total + entry.amount);
+    expect(await paid(ids[0]), 1000);
+    expect(await paid(ids[1]), 200);
+
+    await expectLater(pay(301), throwsStateError);
+    expect(await paid(ids[1]), 200);
+    await pay(300);
+    expect(await paid(ids[1]), 500);
+  });
 }

@@ -197,3 +197,6 @@ These override anything above.
 - A round "+" button at the bottom right adds entries on list screens.
 - List headings show Today, Yesterday, then "26 Dec"; other dates stay DD-MM-YYYY.
 - Home, Expenses and Income share one period control (lib/shared/period).
+- Receivables and payables are grouped by person name. Each amount is still its
+  own loan row; "Settle up" splits one payment over them, oldest first.
+- The in-app title is written FIN₹TRACK.

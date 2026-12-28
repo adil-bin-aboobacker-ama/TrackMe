@@ -4,6 +4,7 @@ import 'package:fintrack/data/models/category.dart';
 import 'package:fintrack/data/models/calculations.dart';
 import 'package:fintrack/data/models/ledger_entry.dart';
 import 'package:fintrack/data/models/loan.dart';
+import 'package:fintrack/data/models/person_loans.dart';
 import 'package:fintrack/data/models/savings_goal.dart';
 import 'package:fintrack/data/repositories/category_repository.dart';
 import 'package:fintrack/data/repositories/dashboard_layout_repository.dart';
@@ -191,6 +192,45 @@ class MemoryLoans implements LoanRepository {
 
   @override
   Future<void> deleteRepayment(LoanKind kind, int repaymentId) async {}
+
+  @override
+  Future<void> settle(
+    LoanKind kind, {
+    required List<int> loanIds,
+    required int amount,
+    required DateTime date,
+  }) async {
+    final all = await list(kind);
+    final person = PersonLoans.group(
+      all.where((loan) => loanIds.contains(loan.id)).toList(),
+      histories,
+    ).single;
+    // Like the database, stamp every part of one payment the same.
+    final createdAt = DateTime.now();
+    for (final (loanId, part) in person.allocate(amount)) {
+      await addRepayment(
+        kind,
+        loanId: loanId,
+        repayment: LedgerEntry(
+          type: kind == LoanKind.receivable
+              ? EntryType.receivableRepayment
+              : EntryType.payableRepayment,
+          amount: part,
+          date: date,
+          receivableId: kind == LoanKind.receivable ? loanId : null,
+          payableId: kind == LoanKind.payable ? loanId : null,
+          createdAt: createdAt,
+        ),
+      );
+    }
+  }
+
+  @override
+  Future<void> rename(
+    LoanKind kind,
+    List<int> loanIds,
+    String personName,
+  ) async {}
 
   @override
   Future<List<Loan>> list(LoanKind kind) async =>
@@ -591,6 +631,58 @@ void main() {
 
     expect(loans.receivables, hasLength(1));
     expect(loans.receivables.single.personName, 'Asha');
+  });
+
+  testWidgets('groups a person, adds on and settles in parts', (tester) async {
+    final loans = MemoryLoans();
+    await loans.add(
+      LoanKind.receivable,
+      personName: 'Asha',
+      original: LedgerEntry(
+        type: EntryType.moneyLent,
+        amount: 1000,
+        date: DateTime(2026, 12, 1),
+      ),
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [loanRepositoryProvider.overrideWithValue(loans)],
+        child: const FinTrackApp(),
+      ),
+    );
+    await tester.tap(find.byTooltip('Open navigation menu'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Receivables'));
+    await tester.tap(find.text('Receivables'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byType(PopupMenuButton<String>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Add on'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextFormField, 'Amount'), '500');
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(loans.receivables, hasLength(2));
+    // One card for both amounts.
+    expect(find.text('Asha'), findsOneWidget);
+    expect(find.text('₹1,500'), findsWidgets);
+
+    await tester.tap(find.text('Settle up'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Amount received'),
+      '1200',
+    );
+    await tester.tap(find.text('Save payment'));
+    await tester.pumpAndSettle();
+    expect(find.text('₹300'), findsWidgets);
+
+    await tester.tap(find.text('Asha'));
+    await tester.pumpAndSettle();
+    expect(find.text('Owes you'), findsOneWidget);
+    expect(find.text('Received back'), findsOneWidget);
+    expect(find.text('₹1,200'), findsOneWidget);
   });
 
   testWidgets('creates a savings goal', (tester) async {
