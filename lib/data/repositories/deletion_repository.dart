@@ -232,6 +232,7 @@ class SqliteDeletionRepository implements DeletionRepository {
       await txn.delete('receivables');
       await txn.delete('payables');
       await txn.delete('savings_goals');
+      await txn.delete('recurring');
       await txn.delete('categories', where: 'is_default = 0');
     });
   }

@@ -7,6 +7,7 @@ import '../expenses/expense_screen.dart';
 import '../history/history_screen.dart';
 import '../income/income_screen.dart';
 import '../loans/loan_screen.dart';
+import '../recurring/recurring_screen.dart';
 import '../reports/reports_screen.dart';
 import '../savings/savings_screen.dart';
 import '../settings/settings_screen.dart';
@@ -71,6 +72,7 @@ class HomeShell extends ConsumerWidget {
               AppSection.home => const DashboardScreen(),
               AppSection.expenses => const ExpenseScreen(),
               AppSection.income => const IncomeScreen(),
+              AppSection.recurring => const RecurringScreen(),
               AppSection.receivables => const LoanScreen(
                 kind: LoanKind.receivable,
               ),

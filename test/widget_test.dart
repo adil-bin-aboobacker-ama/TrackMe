@@ -10,6 +10,8 @@ import 'package:fintrack/data/repositories/category_repository.dart';
 import 'package:fintrack/data/repositories/dashboard_layout_repository.dart';
 import 'package:fintrack/data/repositories/ledger_repository.dart';
 import 'package:fintrack/data/repositories/loan_repository.dart';
+import 'package:fintrack/data/models/recurring_rule.dart';
+import 'package:fintrack/data/repositories/recurring_repository.dart';
 import 'package:fintrack/data/repositories/savings_repository.dart';
 import 'package:fintrack/data/repositories/history_repository.dart';
 import 'package:fintrack/data/repositories/deletion_repository.dart';
@@ -24,6 +26,19 @@ import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+/// The drawer only builds what fits on screen, so scroll down to [label].
+Future<void> scrollDrawerTo(WidgetTester tester, String label) async {
+  await tester.scrollUntilVisible(
+    find.text(label),
+    100,
+    scrollable: find.descendant(
+      of: find.byType(NavigationDrawer),
+      matching: find.byType(Scrollable),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
 
 class MemorySettings implements SettingsRepository {
   final Map<String, String> values = {};
@@ -158,6 +173,32 @@ class MemoryCategories implements CategoryRepository {
       );
     }
   }
+}
+
+class MemoryRecurring implements RecurringRepository {
+  MemoryRecurring(this.rules);
+
+  final List<RecurringRule> rules;
+  int posted = 0;
+
+  @override
+  Future<List<RecurringRule>> list() async => [...rules];
+
+  @override
+  Future<bool> post(RecurringRule rule, {int? amount, DateTime? now}) async {
+    posted += amount ?? rule.amount;
+    rules.clear();
+    return true;
+  }
+
+  @override
+  Future<bool> skip(RecurringRule rule) async => true;
+
+  @override
+  Future<void> save(RecurringRule rule) async => rules.add(rule);
+
+  @override
+  Future<void> delete(int id) async => rules.clear();
 }
 
 class MemoryLoans implements LoanRepository {
@@ -476,7 +517,7 @@ void main() {
 
     await tester.tap(find.byTooltip('Open navigation menu'));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Settings'));
+    await scrollDrawerTo(tester, 'Settings');
     await tester.tap(find.text('Settings'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Dark'));
@@ -807,7 +848,7 @@ void main() {
 
     await tester.tap(find.byTooltip('Open navigation menu'));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Settings'));
+    await scrollDrawerTo(tester, 'Settings');
     await tester.tap(find.text('Settings'));
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Backup and Restore'));
@@ -836,7 +877,7 @@ void main() {
 
     await tester.tap(find.byTooltip('Open navigation menu'));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Settings'));
+    await scrollDrawerTo(tester, 'Settings');
     await tester.tap(find.text('Settings'));
     await tester.pumpAndSettle();
     await tester.drag(find.byType(ListView), const Offset(0, -500));
@@ -943,6 +984,43 @@ void main() {
 
     await open('Home');
     expect(find.text('₹750'), findsWidgets);
+  });
+
+  testWidgets('confirms a due recurring entry from Home', (tester) async {
+    final recurring = MemoryRecurring([
+      RecurringRule(
+        id: 1,
+        type: EntryType.expense,
+        amount: 9000,
+        categoryId: 1,
+        dayOfMonth: 1,
+        nextDue: DateTime(2026, 1, 1),
+        notes: 'House rent',
+      ),
+    ]);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          ledgerRepositoryProvider.overrideWithValue(MemoryLedger()),
+          categoryRepositoryProvider.overrideWithValue(MemoryCategories()),
+          dashboardLayoutRepositoryProvider.overrideWithValue(
+            MemoryDashboardLayout(),
+          ),
+          loanRepositoryProvider.overrideWithValue(MemoryLoans()),
+          savingsRepositoryProvider.overrideWithValue(MemorySavings()),
+          recurringRepositoryProvider.overrideWithValue(recurring),
+        ],
+        child: const FinTrackApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Due now'), findsOneWidget);
+    expect(find.text('House rent'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(FilledButton, 'Add'));
+    await tester.pumpAndSettle();
+    expect(recurring.posted, 9000);
+    expect(find.text('Due now'), findsNothing);
   });
 
   testWidgets('steps back a month, deletes an entry and undoes it', (

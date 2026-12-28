@@ -5,6 +5,7 @@ enum AppSection {
   home('Home', Icons.home_outlined),
   expenses('Expenses', Icons.shopping_bag_outlined),
   income('Income', Icons.payments_outlined),
+  recurring('Recurring', Icons.event_repeat_outlined),
   receivables('Receivables', Icons.call_received),
   payables('Payables', Icons.call_made),
   savings('Savings', Icons.savings_outlined),
