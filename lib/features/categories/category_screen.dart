@@ -150,7 +150,9 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen>
     }
 
     final choices = categories
-        .where((c) => c.id != category.id && c.type == category.type)
+        .where(
+          (c) => c.id != category.id && c.type == category.type && !c.isArchived,
+        )
         .toList();
     if (choices.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -268,7 +270,7 @@ class _CategoryTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final items = categories
-        .where((category) => category.type == type)
+        .where((category) => category.type == type && !category.isArchived)
         .toList();
     return Stack(
       children: [

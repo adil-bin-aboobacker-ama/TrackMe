@@ -1,3 +1,4 @@
+import 'package:fintrack/data/models/deleted_item.dart';
 import 'package:fintrack/core/database/app_database.dart';
 import 'package:fintrack/data/models/calculations.dart';
 import 'package:fintrack/data/models/ledger_entry.dart';
@@ -545,4 +546,85 @@ void main() {
       throwsFormatException,
     );
   });
+
+  test('restoring a goal keeps earlier deletions deleted', () async {
+    final savings = SqliteSavingsRepository(db);
+    final deletion = SqliteDeletionRepository(db);
+    final goalId = await savings.add(
+      name: 'Camera',
+      targetAmount: 5000,
+      openingSaved: 100,
+    );
+    final earlierId = (await savings.history(goalId)).single.id!;
+    final earlier = DateTime.now().millisecondsSinceEpoch - 60000;
+    await db.update(
+      'transactions',
+      {'deleted_at': earlier},
+      where: 'id = ?',
+      whereArgs: [earlierId],
+    );
+    await savings.addMovement(
+      goalId: goalId,
+      type: EntryType.savingsDeposit,
+      amount: 200,
+      date: DateTime(2026, 12, 27),
+    );
+    await savings.softDelete(goalId);
+
+    DeletedItem item(int id, DeletedKind kind) => DeletedItem(
+      id: id,
+      kind: kind,
+      title: 'x',
+      deletedAt: DateTime.now(),
+    );
+    await expectLater(
+      deletion.restore(item(earlierId, DeletedKind.transaction)),
+      throwsStateError,
+    );
+
+    await deletion.restore(item(goalId, DeletedKind.savingsGoal));
+
+    expect((await savings.history(goalId)).single.amount, 200);
+  });
+
+  test('deletes a category used only by a deleted entry', () async {
+    final ledger = SqliteLedgerRepository(db);
+    final categories = SqliteCategoryRepository(db);
+    final id = await categories.create(name: 'Pets', type: 'expense');
+    final entryId = await ledger.add(
+      LedgerEntry(
+        type: EntryType.expense,
+        amount: 90,
+        date: DateTime(2026, 12, 27),
+        categoryId: id,
+      ),
+    );
+    await ledger.softDelete(entryId);
+
+    await categories.delete(id, reassignToId: 1);
+
+    final row = (await db.query('transactions')).single;
+    expect(row['category_id'], 1);
+  });
+
+  test('search finds names added after an earlier search', () async {
+    final history = SqliteHistoryRepository(db);
+    final loans = SqliteLoanRepository(db);
+    expect(await history.list(const HistoryFilter(search: 'kiran')), isEmpty);
+    await loans.add(
+      LoanKind.receivable,
+      personName: 'Kiran',
+      original: LedgerEntry(
+        type: EntryType.moneyLent,
+        amount: 50,
+        date: DateTime(2026, 12, 27),
+        receivableId: 1,
+      ),
+    );
+    expect(
+      await history.list(const HistoryFilter(search: 'kiran')),
+      hasLength(1),
+    );
+  });
+
 }

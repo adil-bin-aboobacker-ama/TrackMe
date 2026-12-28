@@ -50,9 +50,7 @@ class _LedgerEntryEditorState extends ConsumerState<LedgerEntryEditor> {
     _time = initial == null
         ? TimeOfDay(hour: now.hour, minute: now.minute)
         : TimeOfDay(hour: initial.date.hour, minute: initial.date.minute);
-    _categoryId =
-        initial?.categoryId ??
-        (widget.categories.isEmpty ? null : widget.categories.first.id);
+    _categoryId = initial?.categoryId ?? _choices.firstOrNull?.id;
   }
 
   @override
@@ -61,6 +59,11 @@ class _LedgerEntryEditorState extends ConsumerState<LedgerEntryEditor> {
     _notes.dispose();
     super.dispose();
   }
+
+  /// Archived categories are offered only to the entry already using one.
+  List<Category> get _choices => widget.categories
+      .where((c) => !c.isArchived || c.id == widget.initial?.categoryId)
+      .toList();
 
   DateTime get _selectedDate =>
       DateTime(_date.year, _date.month, _date.day, _time.hour, _time.minute);
@@ -159,7 +162,7 @@ class _LedgerEntryEditorState extends ConsumerState<LedgerEntryEditor> {
             DropdownButtonFormField<int>(
               initialValue: _categoryId,
               decoration: const InputDecoration(labelText: 'Category'),
-              items: widget.categories
+              items: _choices
                   .map(
                     (category) => DropdownMenuItem(
                       value: category.id,

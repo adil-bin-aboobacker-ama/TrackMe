@@ -4,7 +4,7 @@ import '../../data/models/ledger_entry.dart';
 import '../../data/repositories/ledger_repository.dart';
 
 final incomeEntriesProvider =
-    AsyncNotifierProvider<IncomeEntriesController, List<LedgerEntry>>(
+    AsyncNotifierProvider.autoDispose<IncomeEntriesController, List<LedgerEntry>>(
       IncomeEntriesController.new,
     );
 

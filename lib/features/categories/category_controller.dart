@@ -4,13 +4,15 @@ import '../../data/models/category.dart';
 import '../../data/repositories/category_repository.dart';
 
 final categoriesProvider =
-    AsyncNotifierProvider<CategoriesController, List<Category>>(
+    AsyncNotifierProvider.autoDispose<CategoriesController, List<Category>>(
       CategoriesController.new,
     );
 
 class CategoriesController extends AsyncNotifier<List<Category>> {
   @override
-  Future<List<Category>> build() => ref.read(categoryRepositoryProvider).list();
+  Future<List<Category>> build() => ref
+      .read(categoryRepositoryProvider)
+      .list(includeArchived: true);
 
   Future<bool> create(String name, String type) async {
     try {
@@ -55,6 +57,8 @@ class CategoriesController extends AsyncNotifier<List<Category>> {
   }
 
   Future<void> refresh() async {
-    state = AsyncData(await ref.read(categoryRepositoryProvider).list());
+    state = AsyncData(
+      await ref.read(categoryRepositoryProvider).list(includeArchived: true),
+    );
   }
 }

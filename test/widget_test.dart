@@ -671,4 +671,58 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('100%  -  Completed'), findsOneWidget);
   });
+
+  testWidgets('Home refreshes and an archived category can be edited', (
+    tester,
+  ) async {
+    final ledger = MemoryLedger();
+    final categories = MemoryCategories();
+    final oldId = await categories.create(name: 'Old', type: 'expense');
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          ledgerRepositoryProvider.overrideWithValue(ledger),
+          categoryRepositoryProvider.overrideWithValue(categories),
+          loanRepositoryProvider.overrideWithValue(MemoryLoans()),
+          savingsRepositoryProvider.overrideWithValue(MemorySavings()),
+        ],
+        child: const FinTrackApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('₹750'), findsNothing);
+
+    await ledger.add(
+      LedgerEntry(
+        type: EntryType.expense,
+        amount: 750,
+        date: DateTime.now(),
+        categoryId: oldId,
+      ),
+    );
+    await categories.archive(oldId);
+
+    Future<void> open(String section) async {
+      await tester.tap(find.byTooltip('Open navigation menu'));
+      await tester.pumpAndSettle();
+      final target = find.widgetWithText(NavigationDrawerDestination, section);
+      await tester.ensureVisible(target);
+      await tester.tap(target);
+      await tester.pumpAndSettle();
+    }
+
+    await open('Expenses');
+    await tester.tap(find.byType(PopupMenuButton<String>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Edit'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.text('Old'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    await open('Home');
+    expect(find.text('₹750'), findsWidgets);
+  });
+
 }

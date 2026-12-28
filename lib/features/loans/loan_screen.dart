@@ -133,22 +133,18 @@ class LoanScreen extends ConsumerWidget {
               return Card(
                 child: ListTile(
                   title: Text(loan.personName),
-                  subtitle: FutureBuilder<List<LedgerEntry>>(
-                    future: ref
-                        .read(loanRepositoryProvider)
-                        .repayments(kind, loan.id),
-                    builder: (context, snapshot) {
-                      final repaid = LoanBalance.from(
-                        loan.original,
-                        snapshot.data ?? const <LedgerEntry>[],
-                      ).repaid;
+                  subtitle: Consumer(
+                    builder: (context, watchRef, _) {
+                      final repayments = watchRef
+                          .watch(loanRepaymentsProvider((kind, loan.id)))
+                          .value;
                       final balance = LoanBalance.from(
                         loan.original,
-                        snapshot.data ?? const <LedgerEntry>[],
+                        repayments ?? const <LedgerEntry>[],
                       );
                       return Text(
                         'Original ${Money.format(loan.original)}'
-                        '  -  Repaid ${Money.format(repaid)}'
+                        '  -  Repaid ${Money.format(balance.repaid)}'
                         '  -  Outstanding ${Money.format(balance.outstanding)}',
                       );
                     },
@@ -211,6 +207,7 @@ class _LoanDetailScreenState extends ConsumerState<LoanDetailScreen> {
   }
 
   void _reload() {
+    ref.invalidate(loanRepaymentsProvider((widget.kind, widget.loan.id)));
     _repayments = ref
         .read(loanRepositoryProvider)
         .repayments(widget.kind, widget.loan.id);
