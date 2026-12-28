@@ -46,7 +46,8 @@ class _PersonScreenState extends ConsumerState<PersonScreen> {
     for (final list in person.repayments.values) {
       for (final entry in list) {
         final id = (
-          entry.createdAt.millisecondsSinceEpoch,
+          // Without a timestamp the payment stands on its own.
+          entry.createdAt?.millisecondsSinceEpoch ?? -(entry.id ?? 0),
           entry.date.millisecondsSinceEpoch,
         );
         payments.putIfAbsent(id, () => []).add(entry);
