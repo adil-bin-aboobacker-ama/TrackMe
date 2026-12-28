@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../data/models/calculations.dart';
+import '../../shared/widgets/ui.dart';
 
 /// Progress bar with percentage and Completed / Ongoing status.
 class SavingsProgressView extends StatelessWidget {
@@ -20,14 +21,10 @@ class SavingsProgressView extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          LinearProgressIndicator(
-            value: (progress.percentage / 100).clamp(0.0, 1.0),
-            minHeight: 8,
-            borderRadius: BorderRadius.circular(8),
-          ),
+          ProgressBar(value: progress.percentage / 100),
           const SizedBox(height: 4),
           Text(
-            '$percent%  -  $status',
+            '$percent% · $status',
             style: negative ? TextStyle(color: colors.error) : null,
           ),
         ],

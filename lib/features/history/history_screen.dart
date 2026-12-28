@@ -9,6 +9,7 @@ import '../../data/models/ledger_entry.dart';
 import '../../data/repositories/category_repository.dart';
 import '../../data/repositories/history_repository.dart';
 import '../../shared/widgets/empty_state.dart';
+import '../../shared/widgets/ui.dart';
 import 'history_controller.dart';
 
 class HistoryScreen extends ConsumerStatefulWidget {
@@ -104,17 +105,6 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
     }
   }
 
-  String _typeLabel(EntryType type) => switch (type) {
-    EntryType.expense => 'Expense',
-    EntryType.income => 'Income',
-    EntryType.moneyLent => 'Money lent',
-    EntryType.moneyBorrowed => 'Money borrowed',
-    EntryType.receivableRepayment => 'Receivable repayment',
-    EntryType.payableRepayment => 'Payable repayment',
-    EntryType.savingsDeposit => 'Savings deposit',
-    EntryType.savingsWithdrawal => 'Savings withdrawal',
-  };
-
   @override
   Widget build(BuildContext context) {
     final entries = ref.watch(historyEntriesProvider);
@@ -125,6 +115,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
 
     return Scaffold(
       appBar: AppBar(
+        leading: const AppMenuButton(),
         title: const Text('History'),
         actions: [
           if (filter.isActive)
@@ -214,7 +205,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                     for (final type in EntryType.values)
                       DropdownMenuItem(
                         value: type,
-                        child: Text(_typeLabel(type)),
+                        child: Text(type.label),
                       ),
                   ],
                   onChanged: (value) {
@@ -244,7 +235,6 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
               ],
             ),
           ),
-          const Divider(height: 1),
           Expanded(
             child: entries.when(
               loading: () => const Center(child: CircularProgressIndicator()),
@@ -257,21 +247,36 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                     message: 'No matching entries.',
                   );
                 }
-                return ListView.builder(
-                  itemCount: items.length,
-                  itemBuilder: (context, index) {
-                    final entry = items[index];
-                    return Card(
-                      child: ListTile(
-                        title: Text(Money.format(entry.amount)),
-                        subtitle: Text(
-                          '${_typeLabel(entry.type)}'
-                          '  -  ${DateCodec.display(entry.date)}',
-                        ),
-                        trailing: entry.notes?.isNotEmpty == true
-                            ? const Icon(Icons.notes_outlined)
-                            : null,
-                      ),
+                return FutureBuilder<List<Category>>(
+                  future: categoryState,
+                  builder: (context, snapshot) {
+                    final names = {
+                      for (final category in snapshot.data ?? <Category>[])
+                        category.id: category.name,
+                    };
+                    return ListView.builder(
+                      padding: const EdgeInsets.only(bottom: 24),
+                      itemCount: items.length,
+                      itemBuilder: (context, index) {
+                        final entry = items[index];
+                        final category = names[entry.categoryId];
+                        final income =
+                            entry.type.reportingClass == ReportingClass.income;
+                        final notes = entry.notes?.isNotEmpty == true
+                            ? ' · ${entry.notes}'
+                            : '';
+                        return EntryTile(
+                          icon: category == null
+                              ? entryTypeIcon(entry.type)
+                              : categoryIcon(category),
+                          title: category ?? entry.type.label,
+                          subtitle:
+                              '${category == null ? '' : '${entry.type.label} · '}'
+                              '${DateCodec.display(entry.date)}$notes',
+                          amount: Money.format(entry.amount),
+                          amountColor: income ? positiveColor(context) : null,
+                        );
+                      },
                     );
                   },
                 );

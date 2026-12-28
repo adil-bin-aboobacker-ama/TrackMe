@@ -5,6 +5,7 @@ import 'theme_controller.dart';
 import 'deletion_screens.dart';
 import 'backup_screen.dart';
 import '../../core/notifications/notification_service.dart';
+import '../../shared/widgets/ui.dart';
 
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
@@ -18,9 +19,18 @@ class SettingsScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final selected = ref.watch(themeModeProvider);
-    return ListView(
-      children: [
-        const ListTile(title: Text('Theme')),
+    return Scaffold(
+      appBar: AppBar(
+        leading: const AppMenuButton(),
+        title: const Text('Settings'),
+      ),
+      body: ListView(
+        padding: const EdgeInsets.only(bottom: 24),
+        children: [
+          const SectionHeader('Theme'),
+          Card(
+            child: Column(
+              children: [
         for (final entry in _labels.entries)
           ListTile(
             title: Text(entry.value),
@@ -38,11 +48,15 @@ class SettingsScreen extends ConsumerWidget {
               }
             },
           ),
-        const Divider(),
-        const ListTile(title: Text('Notifications')),
-        const NotificationSettings(),
-        const Divider(),
-        const ListTile(title: Text('Data')),
+              ],
+            ),
+          ),
+          const SectionHeader('Notifications'),
+          const Card(child: NotificationSettings()),
+          const SectionHeader('Data'),
+          Card(
+            child: Column(
+              children: [
         ListTile(
           leading: const Icon(Icons.backup_outlined),
           title: const Text('Backup and Restore'),
@@ -67,7 +81,11 @@ class SettingsScreen extends ConsumerWidget {
             MaterialPageRoute(builder: (_) => const ClearAllDataScreen()),
           ),
         ),
-      ],
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

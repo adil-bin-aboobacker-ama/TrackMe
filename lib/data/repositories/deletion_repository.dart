@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sqflite/sqflite.dart';
 
+import '../../core/utils/money.dart';
 import '../models/deleted_item.dart';
 import '../models/ledger_entry.dart';
 
@@ -37,7 +38,7 @@ class SqliteDeletionRepository implements DeletionRepository {
         DeletedItem(
           id: entry.id!,
           kind: DeletedKind.transaction,
-          title: '${entry.type.code}  ${entry.amount}',
+          title: '${entry.type.label}  ${Money.format(entry.amount)}',
           deletedAt: entry.deletedAt!,
         ),
       );

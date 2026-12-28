@@ -23,6 +23,18 @@ enum EntryType {
 
   static EntryType fromCode(String code) =>
       values.firstWhere((t) => t.code == code);
+
+  /// Name shown to the user.
+  String get label => switch (this) {
+    expense => 'Expense',
+    income => 'Income',
+    moneyLent => 'Money lent',
+    moneyBorrowed => 'Money borrowed',
+    receivableRepayment => 'Receivable repayment',
+    payableRepayment => 'Payable repayment',
+    savingsDeposit => 'Savings deposit',
+    savingsWithdrawal => 'Savings withdrawal',
+  };
 }
 
 /// One row of the ledger. Each cash movement is stored here exactly once.

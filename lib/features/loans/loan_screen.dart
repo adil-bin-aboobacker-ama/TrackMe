@@ -8,6 +8,7 @@ import '../../data/models/ledger_entry.dart';
 import '../../data/models/loan.dart';
 import '../../data/repositories/loan_repository.dart';
 import '../../shared/widgets/empty_state.dart';
+import '../../shared/widgets/ui.dart';
 import 'loan_entry_editor.dart';
 import 'loan_controller.dart';
 import 'repayment_editor.dart';
@@ -102,11 +103,11 @@ class LoanScreen extends ConsumerWidget {
     final loans = _loans(ref);
     return Scaffold(
       appBar: AppBar(
+        leading: const AppMenuButton(),
         title: Text(title),
         actions: [
-          IconButton(
+          AddButton(
             tooltip: 'Add $title',
-            icon: const Icon(Icons.add),
             onPressed: loans.value == null
                 ? null
                 : () => _openEditor(context, ref, loans.value!),
@@ -126,43 +127,85 @@ class LoanScreen extends ConsumerWidget {
               message: 'No $title yet.',
             );
           }
-          return ListView.builder(
-            itemCount: items.length,
-            itemBuilder: (context, index) {
-              final loan = items[index];
-              return Card(
-                child: ListTile(
-                  title: Text(loan.personName),
-                  subtitle: Consumer(
-                    builder: (context, watchRef, _) {
-                      final repayments = watchRef
-                          .watch(loanRepaymentsProvider((kind, loan.id)))
-                          .value;
-                      final balance = LoanBalance.from(
-                        loan.original,
-                        repayments ?? const <LedgerEntry>[],
-                      );
-                      return Text(
-                        'Original ${Money.format(loan.original)}'
-                        '  -  Repaid ${Money.format(balance.repaid)}'
-                        '  -  Outstanding ${Money.format(balance.outstanding)}',
-                      );
-                    },
+          final balances = {
+            for (final loan in items)
+              loan.id: LoanBalance.from(
+                loan.original,
+                ref.watch(loanRepaymentsProvider((kind, loan.id))).value ??
+                    const <LedgerEntry>[],
+              ),
+          };
+          return ListView(
+            padding: const EdgeInsets.only(bottom: 24),
+            children: [
+              HeroCard(
+                child: HeroAmount(
+                  label: kind == LoanKind.receivable
+                      ? 'Still to receive'
+                      : 'Still to pay',
+                  value: Money.sum(balances.values.map((b) => b.outstanding)),
+                ),
+              ),
+              for (final loan in items)
+                _card(context, ref, items, loan, balances[loan.id]!),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _card(
+    BuildContext context,
+    WidgetRef ref,
+    List<Loan> items,
+    Loan loan,
+    LoanBalance balance,
+  ) {
+    void view() => Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => LoanDetailScreen(kind: kind, loan: loan),
+      ),
+    );
+    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+    return Card(
+      child: InkWell(
+        onTap: view,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 4, 16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      loan.personName,
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
                   ),
-                  trailing: PopupMenuButton<String>(
+                  Text(
+                    Money.format(balance.outstanding),
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w800,
+                      color: kind == LoanKind.receivable
+                          ? positiveColor(context)
+                          : owedColor(context),
+                    ),
+                  ),
+                  PopupMenuButton<String>(
                     onSelected: (value) {
                       if (value == 'edit') {
                         _openEditor(context, ref, items, initial: loan);
                       } else if (value == 'delete') {
                         _deleteLoan(context, ref, loan);
                       } else if (value == 'view') {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) =>
-                                LoanDetailScreen(kind: kind, loan: loan),
-                          ),
-                        );
+                        view();
                       }
                     },
                     itemBuilder: (_) => const [
@@ -171,17 +214,32 @@ class LoanScreen extends ConsumerWidget {
                       PopupMenuItem(value: 'delete', child: Text('Delete')),
                     ],
                   ),
-                  onTap: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => LoanDetailScreen(kind: kind, loan: loan),
+                ],
+              ),
+              Padding(
+                padding: const EdgeInsets.only(right: 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    ProgressBar(
+                      value: balance.original <= 0
+                          ? 0
+                          : balance.repaid / balance.original,
+                      height: 8,
                     ),
-                  ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Repaid ${Money.format(balance.repaid)} of '
+                      '${Money.format(balance.original)} · '
+                      '${DateCodec.display(loan.date)}',
+                      style: TextStyle(fontSize: 12, color: muted),
+                    ),
+                  ],
                 ),
-              );
-            },
-          );
-        },
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -295,43 +353,50 @@ class _LoanDetailScreenState extends ConsumerState<LoanDetailScreen> {
           final repayments = snapshot.data!;
           final balance = LoanBalance.from(widget.loan.original, repayments);
           return ListView(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.fromLTRB(0, 0, 0, 24),
             children: [
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Original: ${Money.format(balance.original)}',
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
+              HeroCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    HeroAmount(
+                      label: 'Outstanding',
+                      value: balance.outstanding,
+                    ),
+                    const SizedBox(height: 12),
+                    ProgressBar(
+                      value: balance.original <= 0
+                          ? 0
+                          : balance.repaid / balance.original,
+                      color: const Color(0xFF64FFDA),
+                    ),
+                    const SizedBox(height: 10),
+                    Text('Original: ${Money.format(balance.original)}'),
+                    Text('Repaid: ${Money.format(balance.repaid)}'),
+                    Text(
+                      'Status: ${switch (balance.status) {
+                        RepaymentStatus.pending => 'Pending',
+                        RepaymentStatus.partiallyPaid => 'Partially Paid',
+                        RepaymentStatus.fullySettled => 'Fully Settled',
+                      }}',
+                    ),
+                    if (widget.loan.notes?.isNotEmpty == true) ...[
                       const SizedBox(height: 8),
-                      Text('Repaid: ${Money.format(balance.repaid)}'),
-                      Text('Outstanding: ${Money.format(balance.outstanding)}'),
-                      Text(
-                        'Status: ${switch (balance.status) {
-                          RepaymentStatus.pending => 'Pending',
-                          RepaymentStatus.partiallyPaid => 'Partially Paid',
-                          RepaymentStatus.fullySettled => 'Fully Settled',
-                        }}',
-                      ),
-                      if (widget.loan.notes?.isNotEmpty == true) ...[
-                        const SizedBox(height: 8),
-                        Text(widget.loan.notes!),
-                      ],
+                      Text(widget.loan.notes!),
                     ],
-                  ),
+                  ],
                 ),
               ),
-              const SizedBox(height: 8),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child:
               FilledButton.icon(
                 onPressed: balance.outstanding <= 0
                     ? null
                     : () => _openRepayment(outstanding: balance.outstanding),
                 icon: const Icon(Icons.add),
                 label: const Text('Repayment'),
+              ),
               ),
               const SizedBox(height: 8),
               for (final repayment in repayments)

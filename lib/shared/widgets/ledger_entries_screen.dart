@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 
 import '../../core/utils/date_codec.dart';
+import '../../core/utils/date_ranges.dart';
 import '../../core/utils/money.dart';
 import '../../data/models/category.dart';
 import '../../data/models/ledger_entry.dart';
@@ -11,6 +13,7 @@ import '../../features/expenses/expense_controller.dart';
 import '../../features/income/income_controller.dart';
 import 'empty_state.dart';
 import 'ledger_entry_editor.dart';
+import 'ui.dart';
 
 class LedgerEntriesScreen extends ConsumerWidget {
   const LedgerEntriesScreen({
@@ -94,6 +97,7 @@ class LedgerEntriesScreen extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(
+        leading: const AppMenuButton(),
         title: Text(title),
         actions: [
           IconButton(
@@ -106,9 +110,8 @@ class LedgerEntriesScreen extends ConsumerWidget {
               ),
             ),
           ),
-          IconButton(
+          AddButton(
             tooltip: 'Add $title',
-            icon: const Icon(Icons.add),
             onPressed: entries.value == null
                 ? null
                 : () => _openEditor(context, ref, categories, entries.value!),
@@ -128,44 +131,148 @@ class LedgerEntriesScreen extends ConsumerWidget {
               message: 'No $title entries yet.',
             );
           }
-          final categoryById = {
-            for (final category in categories) category.id: category.name,
-          };
-          return ListView.builder(
-            itemCount: items.length,
-            itemBuilder: (context, index) {
-              final entry = items[index];
-              return Card(
-                child: ListTile(
-                  title: Text(Money.format(entry.amount)),
-                  subtitle: Text(
-                    '${categoryById[entry.categoryId] ?? 'Category'}'
-                    '  -  ${DateCodec.display(entry.date)}',
-                  ),
-                  trailing: PopupMenuButton<String>(
-                    onSelected: (value) {
-                      if (value == 'edit') {
-                        _openEditor(
-                          context,
-                          ref,
-                          categories,
-                          items,
-                          initial: entry,
-                        );
-                      } else if (value == 'delete') {
-                        _confirmDelete(context, ref, entry);
-                      }
-                    },
-                    itemBuilder: (_) => const [
-                      PopupMenuItem(value: 'edit', child: Text('Edit')),
-                      PopupMenuItem(value: 'delete', child: Text('Delete')),
-                    ],
-                  ),
-                ),
-              );
+          return _EntryList(
+            type: type,
+            entries: items,
+            names: {
+              for (final category in categories) category.id: category.name,
             },
+            onEdit: (entry) =>
+                _openEditor(context, ref, categories, items, initial: entry),
+            onDelete: (entry) => _confirmDelete(context, ref, entry),
           );
         },
+      ),
+    );
+  }
+}
+
+/// This month's total, a category filter and the entries grouped by day.
+class _EntryList extends StatefulWidget {
+  const _EntryList({
+    required this.type,
+    required this.entries,
+    required this.names,
+    required this.onEdit,
+    required this.onDelete,
+  });
+
+  final EntryType type;
+  final List<LedgerEntry> entries;
+  final Map<int, String> names;
+  final void Function(LedgerEntry) onEdit;
+  final Future<void> Function(LedgerEntry) onDelete;
+
+  @override
+  State<_EntryList> createState() => _EntryListState();
+}
+
+class _EntryListState extends State<_EntryList> {
+  int? _categoryId;
+
+  @override
+  Widget build(BuildContext context) {
+    final used = {for (final e in widget.entries) ?e.categoryId};
+    final selected = used.contains(_categoryId) ? _categoryId : null;
+    final visible =
+        widget.entries
+            .where((e) => selected == null || e.categoryId == selected)
+            .toList()
+          ..sort((a, b) => b.date.compareTo(a.date));
+    final now = DateTime.now();
+    final month = DateRange.month(now);
+    final monthTotal = Money.sum(
+      visible.where((e) => month.contains(e.date)).map((e) => e.amount),
+    );
+    final days = <String, List<LedgerEntry>>{};
+    for (final entry in visible) {
+      days.putIfAbsent(DateCodec.display(entry.date), () => []).add(entry);
+    }
+    final today = DateCodec.display(now);
+
+    return ListView(
+      padding: const EdgeInsets.only(bottom: 24),
+      children: [
+        HeroCard(
+          child: HeroAmount(
+            label: DateFormat('MMMM yyyy').format(now),
+            value: monthTotal,
+          ),
+        ),
+        if (used.length > 1)
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Row(
+              children: [
+                for (final id in <int?>[null, ...used])
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: ChoiceChip(
+                      label: Text(
+                        id == null ? 'All' : widget.names[id] ?? 'Category',
+                      ),
+                      selected: id == selected,
+                      onSelected: (_) => setState(() => _categoryId = id),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        for (final day in days.entries) ...[
+          SectionHeader(
+            '${day.key == today ? 'Today' : day.key} · '
+            '${Money.format(Money.sum(day.value.map((e) => e.amount)))}',
+          ),
+          for (final entry in day.value) _tile(context, entry),
+        ],
+      ],
+    );
+  }
+
+  Widget _tile(BuildContext context, LedgerEntry entry) {
+    final name = widget.names[entry.categoryId] ?? 'Category';
+    final time = TimeOfDay.fromDateTime(entry.date).format(context);
+    return Dismissible(
+      key: ValueKey(entry.id),
+      direction: DismissDirection.endToStart,
+      // The list reloads after a delete, so the row is never dismissed here.
+      confirmDismiss: (_) async {
+        await widget.onDelete(entry);
+        return false;
+      },
+      background: Container(
+        alignment: Alignment.centerRight,
+        padding: const EdgeInsets.only(right: 40),
+        child: Icon(
+          Icons.delete_outline,
+          color: Theme.of(context).colorScheme.error,
+        ),
+      ),
+      child: EntryTile(
+        icon: categoryIcon(name),
+        title: name,
+        subtitle: entry.notes?.isNotEmpty == true
+            ? '${entry.notes} · $time'
+            : time,
+        amount: Money.format(entry.amount),
+        amountColor: widget.type == EntryType.income
+            ? positiveColor(context)
+            : null,
+        onTap: () => widget.onEdit(entry),
+        menu: PopupMenuButton<String>(
+          onSelected: (value) {
+            if (value == 'edit') {
+              widget.onEdit(entry);
+            } else if (value == 'delete') {
+              widget.onDelete(entry);
+            }
+          },
+          itemBuilder: (_) => const [
+            PopupMenuItem(value: 'edit', child: Text('Edit')),
+            PopupMenuItem(value: 'delete', child: Text('Delete')),
+          ],
+        ),
       ),
     );
   }
