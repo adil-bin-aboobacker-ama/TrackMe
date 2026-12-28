@@ -269,6 +269,9 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                           icon: category == null
                               ? entryTypeIcon(entry.type)
                               : categoryIcon(category),
+                          color: category == null
+                              ? null
+                              : categoryColor(category),
                           title: category ?? entry.type.label,
                           subtitle:
                               '${category == null ? '' : '${entry.type.label} · '}'

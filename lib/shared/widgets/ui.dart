@@ -25,26 +25,40 @@ const chartColors = [
   Color(0xFF90A4AE),
 ];
 
-IconData categoryIcon(String name) {
+/// Icon and colour for each default category, matched by the start of its name.
+const _categoryStyles = <String, (IconData, Color)>{
+  'food': (Icons.restaurant_rounded, Color(0xFFE8590C)),
+  'grocer': (Icons.local_grocery_store_rounded, Color(0xFF2B8A3E)),
+  'transport': (Icons.directions_car_rounded, Color(0xFF1971C2)),
+  'shop': (Icons.shopping_bag_rounded, Color(0xFFC2255C)),
+  'bill': (Icons.bolt_rounded, Color(0xFFB7791F)),
+  'rent': (Icons.home_rounded, Color(0xFF5F3DC4)),
+  'health': (Icons.favorite_rounded, Color(0xFFE03131)),
+  'educat': (Icons.school_rounded, Color(0xFF3B5BDB)),
+  'personal': (Icons.spa_rounded, Color(0xFF9C36B5)),
+  'family': (Icons.people_rounded, Color(0xFF0B7285)),
+  'salary': (Icons.work_rounded, Color(0xFF087F5B)),
+  'freelance': (Icons.laptop_mac_rounded, Color(0xFF1864AB)),
+  'business': (Icons.storefront_rounded, Color(0xFF862E9C)),
+  'bonus': (Icons.star_rounded, Color(0xFFB7791F)),
+  'interest': (Icons.percent_rounded, Color(0xFF2B8A3E)),
+  'gift': (Icons.card_giftcard_rounded, Color(0xFFD6336C)),
+  'other': (Icons.more_horiz_rounded, Color(0xFF607D8B)),
+};
+
+(IconData, Color) _categoryStyle(String name) {
   final n = name.toLowerCase();
-  if (n.startsWith('food')) return Icons.restaurant;
-  if (n.startsWith('grocer')) return Icons.local_grocery_store_outlined;
-  if (n.startsWith('transport')) return Icons.directions_car_outlined;
-  if (n.startsWith('shop')) return Icons.shopping_bag_outlined;
-  if (n.startsWith('bill')) return Icons.bolt_outlined;
-  if (n.startsWith('rent')) return Icons.home_outlined;
-  if (n.startsWith('health')) return Icons.favorite_outline;
-  if (n.startsWith('educat')) return Icons.school_outlined;
-  if (n.startsWith('personal')) return Icons.spa_outlined;
-  if (n.startsWith('family')) return Icons.people_outline;
-  if (n.startsWith('salary')) return Icons.work_outline;
-  if (n.startsWith('freelance')) return Icons.laptop_outlined;
-  if (n.startsWith('business')) return Icons.storefront_outlined;
-  if (n.startsWith('bonus')) return Icons.star_outline;
-  if (n.startsWith('interest')) return Icons.percent;
-  if (n.startsWith('gift')) return Icons.card_giftcard;
-  return Icons.label_outline;
+  for (final style in _categoryStyles.entries) {
+    if (n.startsWith(style.key)) return style.value;
+  }
+  // Custom categories keep the same colour every time, picked from the name.
+  final sum = n.codeUnits.fold(0, (total, unit) => total + unit);
+  return (Icons.label_rounded, chartColors[sum % chartColors.length]);
 }
+
+IconData categoryIcon(String name) => _categoryStyle(name).$1;
+
+Color categoryColor(String name) => _categoryStyle(name).$2;
 
 IconData entryTypeIcon(EntryType type) => switch (type) {
   EntryType.expense => Icons.shopping_bag_outlined,
@@ -236,6 +250,7 @@ class EntryTile extends StatelessWidget {
     this.amountColor,
     this.onTap,
     this.menu,
+    this.color,
   });
 
   final IconData icon;
@@ -246,9 +261,19 @@ class EntryTile extends StatelessWidget {
   final VoidCallback? onTap;
   final Widget? menu;
 
+  /// Accent for the icon; the theme colour when null.
+  final Color? color;
+
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    final dark = colors.brightness == Brightness.dark;
+    final accent = color == null
+        ? colors.onSecondaryContainer
+        // Lightened on dark cards so the icon stays readable.
+        : dark
+        ? Color.lerp(color, Colors.white, 0.45)!
+        : color!;
     return Card(
       child: InkWell(
         onTap: onTap,
@@ -260,14 +285,12 @@ class EntryTile extends StatelessWidget {
                 width: 44,
                 height: 44,
                 decoration: BoxDecoration(
-                  color: colors.secondaryContainer,
+                  color: color == null
+                      ? colors.secondaryContainer
+                      : accent.withValues(alpha: 0.14),
                   borderRadius: BorderRadius.circular(14),
                 ),
-                child: Icon(
-                  icon,
-                  size: 22,
-                  color: colors.onSecondaryContainer,
-                ),
+                child: Icon(icon, size: 22, color: accent),
               ),
               const SizedBox(width: 12),
               Expanded(

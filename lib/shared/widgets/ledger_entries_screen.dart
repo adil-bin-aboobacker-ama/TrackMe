@@ -251,6 +251,7 @@ class _EntryListState extends State<_EntryList> {
       ),
       child: EntryTile(
         icon: categoryIcon(name),
+        color: categoryColor(name),
         title: name,
         subtitle: entry.notes?.isNotEmpty == true
             ? '${entry.notes} · $time'
