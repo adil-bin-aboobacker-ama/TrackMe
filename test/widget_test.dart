@@ -27,6 +27,19 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+/// The drawer only builds what fits on screen, so scroll down to [label].
+Future<void> scrollDrawerTo(WidgetTester tester, String label) async {
+  await tester.scrollUntilVisible(
+    find.text(label),
+    100,
+    scrollable: find.descendant(
+      of: find.byType(NavigationDrawer),
+      matching: find.byType(Scrollable),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
 class MemorySettings implements SettingsRepository {
   final Map<String, String> values = {};
 
@@ -504,7 +517,7 @@ void main() {
 
     await tester.tap(find.byTooltip('Open navigation menu'));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Settings'));
+    await scrollDrawerTo(tester, 'Settings');
     await tester.tap(find.text('Settings'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Dark'));
@@ -835,7 +848,7 @@ void main() {
 
     await tester.tap(find.byTooltip('Open navigation menu'));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Settings'));
+    await scrollDrawerTo(tester, 'Settings');
     await tester.tap(find.text('Settings'));
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Backup and Restore'));
@@ -864,7 +877,7 @@ void main() {
 
     await tester.tap(find.byTooltip('Open navigation menu'));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Settings'));
+    await scrollDrawerTo(tester, 'Settings');
     await tester.tap(find.text('Settings'));
     await tester.pumpAndSettle();
     await tester.drag(find.byType(ListView), const Offset(0, -500));
