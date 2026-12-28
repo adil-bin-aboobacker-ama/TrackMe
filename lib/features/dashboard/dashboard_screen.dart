@@ -10,6 +10,7 @@ import '../../data/models/ledger_entry.dart';
 import '../../data/repositories/dashboard_layout_repository.dart';
 import '../../shared/period/period_bar.dart';
 import '../../shared/period/period_provider.dart';
+import '../../shared/widgets/app_title.dart';
 import '../../shared/widgets/ui.dart';
 import 'dashboard_provider.dart';
 import 'section_provider.dart';
@@ -31,7 +32,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       appBar: AppBar(
         leading: const AppMenuButton(),
         centerTitle: true,
-        title: const Text('FinTrack'),
+        title: const AppTitle(),
         actions: [
           IconButton(
             tooltip: 'Customize dashboard',

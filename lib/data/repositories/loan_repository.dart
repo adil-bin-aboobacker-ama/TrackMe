@@ -3,6 +3,7 @@ import 'package:sqflite/sqflite.dart';
 
 import '../models/ledger_entry.dart';
 import '../models/loan.dart';
+import '../models/person_loans.dart';
 
 final loanRepositoryProvider = Provider<LoanRepository>(
   (ref) => throw UnimplementedError('Overridden at startup'),
@@ -25,6 +26,17 @@ abstract class LoanRepository {
   });
   Future<void> updateRepayment(LoanKind kind, LedgerEntry repayment);
   Future<void> deleteRepayment(LoanKind kind, int repaymentId);
+
+  /// Records one payment from or to a person, split over their loans oldest
+  /// first. All of it is saved, or none of it.
+  Future<void> settle(
+    LoanKind kind, {
+    required List<int> loanIds,
+    required int amount,
+    required DateTime date,
+  });
+
+  Future<void> rename(LoanKind kind, List<int> loanIds, String personName);
 }
 
 class SqliteLoanRepository implements LoanRepository {
@@ -308,5 +320,87 @@ class SqliteLoanRepository implements LoanRepository {
       where: 'id = ?',
       whereArgs: [repaymentId],
     );
+  }
+
+  @override
+  Future<void> settle(
+    LoanKind kind, {
+    required List<int> loanIds,
+    required int amount,
+    required DateTime date,
+  }) async {
+    final receivable = kind == LoanKind.receivable;
+    final linkColumn = receivable ? 'receivable_id' : 'payable_id';
+    final originalType = receivable
+        ? EntryType.moneyLent
+        : EntryType.moneyBorrowed;
+    final repaymentType = receivable
+        ? EntryType.receivableRepayment
+        : EntryType.payableRepayment;
+
+    await _db.transaction((txn) async {
+      final loans = <Loan>[];
+      final repayments = <int, List<LedgerEntry>>{};
+      for (final id in loanIds) {
+        final entries = (await txn.query(
+          'transactions',
+          where: '$linkColumn = ? AND deleted_at IS NULL',
+          whereArgs: [id],
+        )).map(LedgerEntry.fromMap).toList();
+        for (final entry in entries) {
+          if (entry.type == originalType) {
+            loans.add(Loan(id: id, personName: '', originalEntry: entry));
+          }
+        }
+        repayments[id] = [
+          for (final entry in entries)
+            if (entry.type == repaymentType) entry,
+        ];
+      }
+      if (loans.isEmpty) throw StateError('Loan no longer exists');
+      loans.sort((a, b) {
+        final byDate = a.date.compareTo(b.date);
+        return byDate != 0 ? byDate : a.id.compareTo(b.id);
+      });
+
+      // One timestamp marks the parts of the same payment.
+      final createdAt = DateTime.now();
+      for (final (loanId, part)
+          in PersonLoans(loans, repayments).allocate(amount)) {
+        await txn.insert(
+          'transactions',
+          LedgerEntry(
+            type: repaymentType,
+            amount: part,
+            date: date,
+            createdAt: createdAt,
+            receivableId: receivable ? loanId : null,
+            payableId: receivable ? null : loanId,
+          ).toMap(),
+        );
+      }
+    });
+  }
+
+  @override
+  Future<void> rename(
+    LoanKind kind,
+    List<int> loanIds,
+    String personName,
+  ) async {
+    final table = kind == LoanKind.receivable ? 'receivables' : 'payables';
+    await _db.transaction((txn) async {
+      for (final id in loanIds) {
+        await txn.update(
+          table,
+          {
+            'person_name': personName.trim(),
+            'updated_at': DateTime.now().millisecondsSinceEpoch,
+          },
+          where: 'id = ?',
+          whereArgs: [id],
+        );
+      }
+    });
   }
 }

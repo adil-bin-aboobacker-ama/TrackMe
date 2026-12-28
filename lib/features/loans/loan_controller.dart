@@ -2,14 +2,24 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/models/ledger_entry.dart';
 import '../../data/models/loan.dart';
+import '../../data/models/person_loans.dart';
 import '../../data/repositories/loan_repository.dart';
 
-/// Repayments of one loan, used for the totals in the list.
-final loanRepaymentsProvider = FutureProvider.autoDispose
-    .family<List<LedgerEntry>, (LoanKind, int)>(
-      (ref, loan) =>
-          ref.watch(loanRepositoryProvider).repayments(loan.$1, loan.$2),
-    );
+/// Loans grouped by person, with their repayments.
+final personLoansProvider = FutureProvider.autoDispose
+    .family<List<PersonLoans>, LoanKind>((ref, kind) async {
+      final loans = await ref.watch(
+        (kind == LoanKind.receivable
+                ? receivableLoansProvider
+                : payableLoansProvider)
+            .future,
+      );
+      final repository = ref.read(loanRepositoryProvider);
+      return PersonLoans.group(loans, {
+        for (final loan in loans)
+          loan.id: await repository.repayments(kind, loan.id),
+      });
+    });
 
 final receivableLoansProvider =
     AsyncNotifierProvider.autoDispose<ReceivableLoansController, List<Loan>>(

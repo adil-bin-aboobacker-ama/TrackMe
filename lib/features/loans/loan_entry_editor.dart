@@ -14,6 +14,7 @@ class LoanEntryEditor extends StatefulWidget {
     required this.existingLoans,
     required this.onSave,
     this.initial,
+    this.personName,
   });
 
   final String title;
@@ -21,6 +22,9 @@ class LoanEntryEditor extends StatefulWidget {
   final List<Loan> existingLoans;
   final Future<bool> Function(String personName, LedgerEntry entry) onSave;
   final Loan? initial;
+
+  /// Set when adding to, or editing for, a known person; the name is fixed.
+  final String? personName;
 
   @override
   State<LoanEntryEditor> createState() => _LoanEntryEditorState();
@@ -37,7 +41,9 @@ class _LoanEntryEditorState extends State<LoanEntryEditor> {
   void initState() {
     super.initState();
     final initial = widget.initial;
-    _person = TextEditingController(text: initial?.personName ?? '');
+    _person = TextEditingController(
+      text: initial?.personName ?? widget.personName ?? '',
+    );
     _amount = TextEditingController(
       text: initial == null ? '' : initial.original.toString(),
     );
@@ -148,6 +154,7 @@ class _LoanEntryEditorState extends State<LoanEntryEditor> {
           children: [
             TextFormField(
               controller: _person,
+              readOnly: widget.personName != null,
               textCapitalization: TextCapitalization.words,
               decoration: const InputDecoration(labelText: 'Person name'),
               validator: Validators.requiredText,
@@ -155,6 +162,7 @@ class _LoanEntryEditorState extends State<LoanEntryEditor> {
             const SizedBox(height: 16),
             TextFormField(
               controller: _amount,
+              autofocus: widget.personName != null && widget.initial == null,
               keyboardType: TextInputType.number,
               decoration: const InputDecoration(
                 labelText: 'Amount',

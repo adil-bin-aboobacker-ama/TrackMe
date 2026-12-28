@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/models/loan.dart';
+import '../../shared/widgets/app_title.dart';
 import '../expenses/expense_screen.dart';
 import '../history/history_screen.dart';
 import '../income/income_screen.dart';
@@ -49,8 +50,7 @@ class HomeShell extends ConsumerWidget {
                     child: Icon(Icons.currency_rupee, color: colors.onPrimary),
                   ),
                   const SizedBox(width: 12),
-                  const Text(
-                    'FinTrack',
+                  const AppTitle(
                     style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
                   ),
                 ],
