@@ -31,7 +31,8 @@ class DashboardScreen extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(
         leading: const AppMenuButton(),
-        title: const Text('Home'),
+        centerTitle: true,
+        title: const Text('FinTrack'),
       ),
       body: data.when(
         skipLoadingOnReload: true,
@@ -199,6 +200,9 @@ class _DashboardBody extends ConsumerWidget {
               icon: data.categoryNames[entry.categoryId] == null
                   ? entryTypeIcon(entry.type)
                   : categoryIcon(data.categoryNames[entry.categoryId]!),
+              color: data.categoryNames[entry.categoryId] == null
+                  ? null
+                  : categoryColor(data.categoryNames[entry.categoryId]!),
               title: _title(entry),
               subtitle:
                   '${entry.type.label} · ${DateCodec.display(entry.date)}',
@@ -436,7 +440,7 @@ class _BreakdownState extends State<_Breakdown> {
                         for (var i = 0; i < slices.length; i++)
                           PieChartSectionData(
                             value: slices[i].value.toDouble(),
-                            color: chartColors[i % chartColors.length],
+                            color: categoryColor(slices[i].key),
                             radius: i == index ? 30 : 22,
                             showTitle: false,
                           ),
@@ -491,7 +495,7 @@ class _BreakdownState extends State<_Breakdown> {
                         width: 10,
                         height: 10,
                         decoration: BoxDecoration(
-                          color: chartColors[i % chartColors.length],
+                          color: categoryColor(slices[i].key),
                           shape: BoxShape.circle,
                         ),
                       ),
