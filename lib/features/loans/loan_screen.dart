@@ -105,14 +105,12 @@ class LoanScreen extends ConsumerWidget {
       appBar: AppBar(
         leading: const AppMenuButton(),
         title: Text(title),
-        actions: [
-          AddButton(
-            tooltip: 'Add $title',
-            onPressed: loans.value == null
-                ? null
-                : () => _openEditor(context, ref, loans.value!),
-          ),
-        ],
+      ),
+      floatingActionButton: AddButton(
+        tooltip: 'Add $title',
+        onPressed: loans.value == null
+            ? null
+            : () => _openEditor(context, ref, loans.value!),
       ),
       body: loans.when(
         loading: () => const Center(child: CircularProgressIndicator()),
@@ -136,7 +134,7 @@ class LoanScreen extends ConsumerWidget {
               ),
           };
           return ListView(
-            padding: const EdgeInsets.only(bottom: 24),
+            padding: const EdgeInsets.only(bottom: AddButton.clearance),
             children: [
               HeroCard(
                 child: HeroAmount(

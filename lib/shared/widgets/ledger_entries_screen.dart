@@ -110,13 +110,13 @@ class LedgerEntriesScreen extends ConsumerWidget {
               ),
             ),
           ),
-          AddButton(
-            tooltip: 'Add $title',
-            onPressed: entries.value == null
-                ? null
-                : () => _openEditor(context, ref, categories, entries.value!),
-          ),
         ],
+      ),
+      floatingActionButton: AddButton(
+        tooltip: 'Add $title',
+        onPressed: entries.value == null
+            ? null
+            : () => _openEditor(context, ref, categories, entries.value!),
       ),
       body: entries.when(
         loading: () => const Center(child: CircularProgressIndicator()),
@@ -191,7 +191,7 @@ class _EntryListState extends State<_EntryList> {
     final today = DateCodec.display(now);
 
     return ListView(
-      padding: const EdgeInsets.only(bottom: 24),
+      padding: const EdgeInsets.only(bottom: AddButton.clearance),
       children: [
         HeroCard(
           child: HeroAmount(
