@@ -15,6 +15,7 @@ class LoanEntryEditor extends StatefulWidget {
     required this.onSave,
     this.initial,
     this.personName,
+    this.knownNames = const [],
   });
 
   final String title;
@@ -25,6 +26,9 @@ class LoanEntryEditor extends StatefulWidget {
 
   /// Set when adding to, or editing for, a known person; the name is fixed.
   final String? personName;
+
+  /// People already recorded, offered so a name is not spelled two ways.
+  final List<String> knownNames;
 
   @override
   State<LoanEntryEditor> createState() => _LoanEntryEditorState();
@@ -57,6 +61,18 @@ class _LoanEntryEditorState extends State<LoanEntryEditor> {
     _amount.dispose();
     _notes.dispose();
     super.dispose();
+  }
+
+  List<String> get _suggestions {
+    if (widget.personName != null || widget.initial != null) return const [];
+    final typed = _person.text.trim().toLowerCase();
+    return widget.knownNames
+        .where((name) {
+          final lower = name.toLowerCase();
+          return lower != typed && lower.contains(typed);
+        })
+        .take(5)
+        .toList();
   }
 
   Future<void> _chooseDate() async {
@@ -158,7 +174,22 @@ class _LoanEntryEditorState extends State<LoanEntryEditor> {
               textCapitalization: TextCapitalization.words,
               decoration: const InputDecoration(labelText: 'Person name'),
               validator: Validators.requiredText,
+              onChanged: (_) => setState(() {}),
             ),
+            if (_suggestions.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Wrap(
+                  spacing: 8,
+                  children: [
+                    for (final name in _suggestions)
+                      ActionChip(
+                        label: Text(name),
+                        onPressed: () => setState(() => _person.text = name),
+                      ),
+                  ],
+                ),
+              ),
             const SizedBox(height: 16),
             TextFormField(
               controller: _amount,

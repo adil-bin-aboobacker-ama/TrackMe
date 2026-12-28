@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:fintrack/data/models/deleted_item.dart';
 import 'package:fintrack/core/database/app_database.dart';
 import 'package:fintrack/data/models/calculations.dart';
@@ -685,5 +687,96 @@ void main() {
     expect(await paid(ids[1]), 200);
     await pay(300);
     expect(await paid(ids[1]), 500);
+  });
+
+  Future<int> lend(SqliteLoanRepository loans, int amount) => loans.add(
+    LoanKind.receivable,
+    personName: 'Asha',
+    original: LedgerEntry(
+      type: EntryType.moneyLent,
+      amount: amount,
+      date: DateTime(2026, 12, 1),
+    ),
+  );
+
+  test('a write-off closes a debt without counting as income', () async {
+    final loans = SqliteLoanRepository(db);
+    final id = await lend(loans, 500);
+    await loans.settle(
+      LoanKind.receivable,
+      loanIds: [id],
+      amount: 500,
+      date: DateTime(2026, 12, 10),
+      writeOff: true,
+    );
+    final repayment = (await loans.repayments(LoanKind.receivable, id)).single;
+    expect(repayment.writtenOff, isTrue);
+    expect(repayment.reportingClass, ReportingClass.transfer);
+
+    // It survives a backup, and older backups without the flag still restore.
+    final backup = SqliteBackupRepository(db);
+    final data = await backup.exportData();
+    await backup.restoreData(data);
+    expect(
+      (await loans.repayments(LoanKind.receivable, id)).single.writtenOff,
+      isTrue,
+    );
+    await backup.restoreData({
+      ...data,
+      'schema_version': 1,
+      'transactions': [
+        for (final row in data['transactions']! as List)
+          Map<String, Object?>.from(row as Map)..remove('written_off'),
+      ],
+    });
+    expect(
+      (await loans.repayments(LoanKind.receivable, id)).single.writtenOff,
+      isFalse,
+    );
+  });
+
+  test('money paid above the balance is owed back', () async {
+    final loans = SqliteLoanRepository(db);
+    final ids = [await lend(loans, 300), await lend(loans, 200)];
+    await loans.settle(
+      LoanKind.receivable,
+      loanIds: ids,
+      amount: 600,
+      date: DateTime(2026, 12, 10),
+      keepExtra: true,
+    );
+    final extra = (await loans.list(LoanKind.payable)).single;
+    expect(extra.personName, 'Asha');
+    expect(extra.original, 100);
+
+    // History shows the split payment once, with the whole amount.
+    final history = await SqliteHistoryRepository(
+      db,
+    ).list(const HistoryFilter(type: EntryType.receivableRepayment));
+    expect(history.single.amount, 500);
+  });
+
+  test('upgrades a version 1 database', () async {
+    final directory = await Directory.systemTemp.createTemp('fintrack');
+    final path = '${directory.path}/old.db';
+    final old = await databaseFactoryFfi.openDatabase(
+      path,
+      options: OpenDatabaseOptions(
+        version: 1,
+        onCreate: (db, _) => db.execute(
+          'CREATE TABLE transactions (id INTEGER PRIMARY KEY, amount INTEGER)',
+        ),
+      ),
+    );
+    await old.insert('transactions', {'amount': 5});
+    await old.close();
+
+    final upgraded = await AppDatabase.open(
+      factory: databaseFactoryFfi,
+      path: path,
+    );
+    expect((await upgraded.query('transactions')).single['written_off'], 0);
+    await upgraded.close();
+    await directory.delete(recursive: true);
   });
 }

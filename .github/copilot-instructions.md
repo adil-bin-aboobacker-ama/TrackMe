@@ -200,3 +200,8 @@ These override anything above.
 - Receivables and payables are grouped by person name. Each amount is still its
   own loan row; "Settle up" splits one payment over them, oldest first.
 - The in-app title is written FIN₹TRACK.
+- A repayment with written_off = 1 forgives a debt: it lowers the balance but is
+  not income or expense (schema version 2; version 1 backups still restore).
+- Settle up may exceed the balance; the extra becomes a loan the other way.
+- The same person in Receivables and Payables is linked on screen, never netted.
+- A payment split over several loans shows as one entry (mergePaymentParts).

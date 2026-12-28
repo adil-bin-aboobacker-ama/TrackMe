@@ -14,7 +14,7 @@ class CashFlow {
     var expense = 0;
     for (final e in entries) {
       if (e.isDeleted || !range.contains(e.date)) continue;
-      switch (e.type.reportingClass) {
+      switch (e.reportingClass) {
         case ReportingClass.income:
           income = Money.add(income, e.amount);
         case ReportingClass.expense:
@@ -39,7 +39,7 @@ Map<ExpenseGroup, int> expenseBreakdown(
   for (final e in entries) {
     if (e.isDeleted ||
         !range.contains(e.date) ||
-        e.type.reportingClass != ReportingClass.expense) {
+        e.reportingClass != ReportingClass.expense) {
       continue;
     }
     final key = (type: e.type, categoryId: e.categoryId);

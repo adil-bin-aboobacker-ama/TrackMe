@@ -53,7 +53,9 @@ class SqliteBackupRepository implements BackupRepository {
     if (backup['format_version'] != formatVersion) {
       throw FormatException('Unsupported backup format version');
     }
-    if (backup['schema_version'] != AppDatabase.schemaVersion) {
+    // Version 1 backups only lack the written_off flag, which defaults to 0.
+    final schema = backup['schema_version'];
+    if (schema is! int || schema < 1 || schema > AppDatabase.schemaVersion) {
       throw FormatException('Unsupported database schema version');
     }
     if (backup['created_at'] is! int) {
@@ -166,6 +168,12 @@ class SqliteBackupRepository implements BackupRepository {
       _validateEpoch(row, 'created_at');
       _validateEpoch(row, 'updated_at');
       _validateNullableEpoch(row, 'deleted_at');
+      final writtenOff = row['written_off'] ?? 0;
+      if (writtenOff != 0 &&
+          (writtenOff != 1 ||
+              !['receivable_repayment', 'payable_repayment'].contains(type))) {
+        throw const FormatException('Invalid write-off');
+      }
 
       if (['expense', 'income'].contains(type)) {
         if (row['category_id'] is! int ||

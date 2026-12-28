@@ -38,7 +38,7 @@ class SqliteDeletionRepository implements DeletionRepository {
         DeletedItem(
           id: entry.id!,
           kind: DeletedKind.transaction,
-          title: '${entry.type.label}  ${Money.format(entry.amount)}',
+          title: '${entry.label}  ${Money.format(entry.amount)}',
           deletedAt: entry.deletedAt!,
         ),
       );

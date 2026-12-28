@@ -103,8 +103,11 @@ final dashboardProvider = FutureProvider.autoDispose<DashboardData>((
     savingsSaved += progress.saved;
   }
 
-  final recent = entries
-      .where((entry) => !entry.isDeleted && range.contains(entry.date))
+  final recent = mergePaymentParts(
+        entries.where(
+          (entry) => !entry.isDeleted && range.contains(entry.date),
+        ),
+      )
       .take(5)
       .toList();
   return DashboardData(

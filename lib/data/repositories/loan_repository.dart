@@ -29,11 +29,16 @@ abstract class LoanRepository {
 
   /// Records one payment from or to a person, split over their loans oldest
   /// first. All of it is saved, or none of it.
+  ///
+  /// With [writeOff] the debt is forgiven and no money moves. With [keepExtra]
+  /// anything paid above the balance becomes a loan the other way round.
   Future<void> settle(
     LoanKind kind, {
     required List<int> loanIds,
     required int amount,
     required DateTime date,
+    bool writeOff = false,
+    bool keepExtra = false,
   });
 
   Future<void> rename(LoanKind kind, List<int> loanIds, String personName);
@@ -328,6 +333,8 @@ class SqliteLoanRepository implements LoanRepository {
     required List<int> loanIds,
     required int amount,
     required DateTime date,
+    bool writeOff = false,
+    bool keepExtra = false,
   }) async {
     final receivable = kind == LoanKind.receivable;
     final linkColumn = receivable ? 'receivable_id' : 'payable_id';
@@ -365,8 +372,15 @@ class SqliteLoanRepository implements LoanRepository {
 
       // One timestamp marks the parts of the same payment.
       final createdAt = DateTime.now();
-      for (final (loanId, part)
-          in PersonLoans(loans, repayments).allocate(amount)) {
+      final person = PersonLoans(loans, repayments);
+      final extra = keepExtra && !writeOff && amount > person.outstanding
+          ? amount - person.outstanding
+          : 0;
+      final paid = amount - extra;
+      final parts = paid == 0 && extra > 0
+          ? const <(int, int)>[]
+          : person.allocate(paid);
+      for (final (loanId, part) in parts) {
         await txn.insert(
           'transactions',
           LedgerEntry(
@@ -376,9 +390,36 @@ class SqliteLoanRepository implements LoanRepository {
             createdAt: createdAt,
             receivableId: receivable ? loanId : null,
             payableId: receivable ? null : loanId,
+            writtenOff: writeOff,
           ).toMap(),
         );
       }
+      if (extra == 0) return;
+
+      final names = await txn.query(
+        receivable ? 'receivables' : 'payables',
+        columns: ['person_name'],
+        where: 'id = ?',
+        whereArgs: [loans.last.id],
+      );
+      final now = createdAt.millisecondsSinceEpoch;
+      final extraId = await txn.insert(receivable ? 'payables' : 'receivables', {
+        'person_name': names.single['person_name'],
+        'created_at': now,
+        'updated_at': now,
+      });
+      await txn.insert(
+        'transactions',
+        LedgerEntry(
+          type: receivable ? EntryType.moneyBorrowed : EntryType.moneyLent,
+          amount: extra,
+          date: date,
+          createdAt: createdAt,
+          notes: 'Extra from a payment',
+          receivableId: receivable ? null : extraId,
+          payableId: receivable ? extraId : null,
+        ).toMap(),
+      );
     });
   }
 

@@ -26,6 +26,13 @@ class PersonLoans {
       loans.fold(0, (total, loan) => total + balanceOf(loan).outstanding);
   int get repaid => original - outstanding;
 
+  /// The part of [repaid] that was forgiven rather than paid.
+  int get writtenOff => [
+    for (final list in repayments.values)
+      for (final entry in list)
+        if (entry.writtenOff && !entry.isDeleted) entry.amount,
+  ].fold(0, (total, amount) => total + amount);
+
   DateTime get latest => [
     for (final loan in loans) loan.date,
     for (final list in repayments.values)

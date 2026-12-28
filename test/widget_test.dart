@@ -199,6 +199,8 @@ class MemoryLoans implements LoanRepository {
     required List<int> loanIds,
     required int amount,
     required DateTime date,
+    bool writeOff = false,
+    bool keepExtra = false,
   }) async {
     final all = await list(kind);
     final person = PersonLoans.group(
@@ -220,6 +222,7 @@ class MemoryLoans implements LoanRepository {
           receivableId: kind == LoanKind.receivable ? loanId : null,
           payableId: kind == LoanKind.payable ? loanId : null,
           createdAt: createdAt,
+          writtenOff: writeOff,
         ),
       );
     }

@@ -185,7 +185,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                         final entry = items[index];
                         final category = names[entry.categoryId];
                         final income =
-                            entry.type.reportingClass == ReportingClass.income;
+                            entry.reportingClass == ReportingClass.income;
                         final notes = entry.notes?.isNotEmpty == true
                             ? ' · ${entry.notes}'
                             : '';
@@ -196,9 +196,9 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                           color: category == null
                               ? null
                               : categoryColor(category),
-                          title: category ?? entry.type.label,
+                          title: category ?? entry.label,
                           subtitle:
-                              '${category == null ? '' : '${entry.type.label} · '}'
+                              '${category == null ? '' : '${entry.label} · '}'
                               '${DateCodec.display(entry.date)}$notes',
                           amount: Money.format(entry.amount),
                           amountColor: income ? positiveColor(context) : null,

@@ -42,13 +42,14 @@ class _PersonScreenState extends ConsumerState<PersonScreen> {
   LoanKind get kind => widget.kind;
 
   List<_Row> _rows(PersonLoans person) {
-    final payments = <(int, int), List<LedgerEntry>>{};
+    final payments = <(int, int, bool), List<LedgerEntry>>{};
     for (final list in person.repayments.values) {
       for (final entry in list) {
         final id = (
           // Without a timestamp the payment stands on its own.
           entry.createdAt?.millisecondsSinceEpoch ?? -(entry.id ?? 0),
           entry.date.millisecondsSinceEpoch,
+          entry.writtenOff,
         );
         payments.putIfAbsent(id, () => []).add(entry);
       }
@@ -107,10 +108,13 @@ class _PersonScreenState extends ConsumerState<PersonScreen> {
   }
 
   Future<void> _deletePayment(List<LedgerEntry> parts) async {
+    final writeOff = parts.first.writtenOff;
     final confirmed = await confirmDelete(
       context,
-      'Delete payment?',
-      'This payment will be removed from the balance.',
+      writeOff ? 'Delete write-off?' : 'Delete payment?',
+      writeOff
+          ? 'The amount will be owed again.'
+          : 'This payment will be removed from the balance.',
     );
     if (!confirmed || !mounted) return;
     final repository = ref.read(loanRepositoryProvider);
@@ -139,6 +143,14 @@ class _PersonScreenState extends ConsumerState<PersonScreen> {
     }
     final current = person;
     final receivable = kind == LoanKind.receivable;
+    // The same name in the other list. Shown beside, never netted off.
+    final otherKind = receivable ? LoanKind.payable : LoanKind.receivable;
+    PersonLoans? other;
+    for (final item
+        in ref.watch(personLoansProvider(otherKind)).value ??
+            const <PersonLoans>[]) {
+      if (item.key == _key && item.outstanding > 0) other = item;
+    }
     return Scaffold(
       appBar: AppBar(
         title: Text(current.name),
@@ -178,7 +190,12 @@ class _PersonScreenState extends ConsumerState<PersonScreen> {
                   '${receivable ? 'Lent' : 'Borrowed'}: '
                   '${Money.format(current.original)}',
                 ),
-                Text('Repaid: ${Money.format(current.repaid)}'),
+                Text(
+                  'Repaid: '
+                  '${Money.format(current.repaid - current.writtenOff)}',
+                ),
+                if (current.writtenOff > 0)
+                  Text('Written off: ${Money.format(current.writtenOff)}'),
               ],
             ),
           ),
@@ -211,6 +228,27 @@ class _PersonScreenState extends ConsumerState<PersonScreen> {
               ],
             ),
           ),
+          if (other != null)
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.swap_horiz),
+                title: Text(
+                  receivable
+                      ? 'You also owe ${Money.format(other.outstanding)}'
+                      : '${current.name} also owes you '
+                            '${Money.format(other.outstanding)}',
+                ),
+                subtitle: Text('In ${loanSectionTitle(otherKind)}'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) =>
+                        PersonScreen(kind: otherKind, personKey: _key),
+                  ),
+                ),
+              ),
+            ),
           for (final row in _rows(current)) _tile(context, current, row),
         ],
       ),
@@ -232,23 +270,28 @@ class _PersonScreenState extends ConsumerState<PersonScreen> {
         if (loan.notes?.isNotEmpty == true) loan.notes!,
       ].join(' · ');
     }
-    // A split payment has no single amount to edit; delete and record again.
-    final editable = loan != null || row.parts.length == 1;
+    // A split payment or a write-off has nothing to edit; delete and redo.
+    final writeOff = loan == null && row.parts.first.writtenOff;
+    final editable = loan != null || (row.parts.length == 1 && !writeOff);
     void edit() => loan != null
         ? _editAmount(person, loan)
         : _editPayment(person, row.parts.single);
     return EntryTile(
-      icon: loan == null
+      icon: writeOff
+          ? Icons.money_off
+          : loan == null
           ? Icons.done_all
           : receivable
           ? Icons.call_made
           : Icons.call_received,
       title: loan != null
           ? (receivable ? 'Lent' : 'Borrowed')
+          : writeOff
+          ? 'Written off'
           : (receivable ? 'Received back' : 'Paid back'),
       subtitle: subtitle,
       amount: Money.format(row.amount),
-      amountColor: loan == null ? positiveColor(context) : null,
+      amountColor: loan == null && !writeOff ? positiveColor(context) : null,
       menu: PopupMenuButton<String>(
         onSelected: (value) {
           if (value == 'edit') {
